@@ -4,7 +4,7 @@ Website for **Selam Village**, a traditional Ethiopian restaurant and catering c
 
 - Bilingual: English / Amharic (toggle in the header, choice is remembered). In Amharic, years use the Ethiopian calendar and booking forms show an Ethiopian-calendar date picker (dates are converted to Gregorian in the email)
 - Location: Giorgis, next to Wube Berha Apartment, Addis Ababa
-- Separate short pages: `index.html` (home), `story.html`, `menu.html`, `halls.html` (traditional hall, modern hall & in-house events), `rooms.html` (guest rooms + booking request form), `catering.html` (clickable packages that open a pre-filled booking form). Address, phone, email, opening hours and directions are in the footer of every page; the map is at the end of the home page.
+- Separate short pages: `index.html` (home), `story.html`, `menu.html`, `halls.html` (traditional hall, modern hall & in-house events), `rooms.html` (guest rooms + booking request form), `catering.html` (two packages, at Selam Village or at your place, that open a pre-filled booking form), `meat-supply.html` (meat supply for hotels, restaurants and supermarkets, with its own request form). Address, phone, email, opening hours and directions are in the footer of every page; the map is at the end of the home page.
 - Ox-skull logo (`images/logo-mark.svg`; the round "SINCE 1988 · ከ፲፱፻፹ ዓ.ም. ጀምሮ" emblem is inline SVG in each page)
 - Photos: the restaurant's own photos, plus some Wikimedia Commons stock photos still to be replaced (see `images/README.md`)
 - Pure HTML/CSS/JS — no build step. Open `index.html` or host on GitHub Pages.

@@ -16,6 +16,7 @@ const BUSINESS_PHONE = "+251 95 831 2525";
 
 const SHEET_NAMES = {
   Catering: "Event & catering bookings",
+  Meat: "Meat supply requests",
   Rooms: "Room bookings",
 };
 
@@ -46,7 +47,7 @@ function doPost(e) {
 
     // Email notification
     const to = NOTIFY_EMAIL || Session.getEffectiveUser().getEmail();
-    const kind = data.form === "Rooms" ? "room booking" : "event / catering booking";
+    const kind = data.form === "Rooms" ? "room booking" : data.form === "Meat" ? "meat supply request" : "event / catering booking";
     const subject = "New " + kind + (data.summary ? ": " + data.summary : "");
     const body = "A new " + kind + " was sent from the Selam Village website.\n\n" +
       fields.map(([k, v]) => k + ": " + v).join("\n") +
@@ -82,25 +83,26 @@ function json_(obj) {
 function sendConfirmation_(data, fields, customerEmail, replyTo) {
   const am = data.lang === "am";
   const rooms = data.form === "Rooms";
+  const meat = data.form === "Meat";
   const name = (fields.find(f => f[0] === "Name") || [, ""])[1];
   const shown = Array.isArray(data.shown) && data.shown.length
     ? data.shown
     : fields.filter(f => f[0] !== "Language" && f[1] && f[1] !== "-");
 
   const T = am ? {
-    subject: rooms ? "ሰላም ቪሌጅ፤ የክፍል ጥያቄዎ ደርሶናል" : "ሰላም ቪሌጅ፤ የዝግጅት ጥያቄዎ ደርሶናል",
+    subject: rooms ? "ሰላም ቪሌጅ፤ የክፍል ጥያቄዎ ደርሶናል" : meat ? "ሰላም ቪሌጅ፤ የሥጋ አቅርቦት ጥያቄዎ ደርሶናል" : "ሰላም ቪሌጅ፤ የዝግጅት ጥያቄዎ ደርሶናል",
     hello: "ጤና ይስጥልኝ " + name + "፣",
-    intro: "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን።",
-    note: "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ቦታ የሚያዘው በስልክ ስናረጋግጥልዎ ነው።",
+    intro: meat ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ዋጋና የማድረሻ ዕቅድ ይዘን በቅርቡ እንደውልልዎታለን።" : "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን።",
+    note: meat ? "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ትዕዛዙ የሚረጋገጠው በስልክ ስናረጋግጥልዎ ነው።" : "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ቦታ የሚያዘው በስልክ ስናረጋግጥልዎ ነው።",
     details: "የላኩልን መረጃ",
     contact: "ለማንኛውም ጥያቄ ይደውሉልን፤ " + BUSINESS_PHONE,
     address: "ጊዮርጊስ፣ ከውቤ በረሃ አፓርትመንት አጠገብ፣ አዲስ አበባ",
     bye: "ከሰላምታ ጋር፣\nሰላም ቪሌጅ",
   } : {
-    subject: rooms ? "Selam Village: we received your room request" : "Selam Village: we received your event request",
+    subject: rooms ? "Selam Village: we received your room request" : meat ? "Selam Village: we received your meat supply request" : "Selam Village: we received your event request",
     hello: "Dear " + name + ",",
-    intro: "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability.",
-    note: "Please note: this email confirms that we received your request. Your booking is confirmed once we call you.",
+    intro: meat ? "Thank you for choosing Selam Village. We have received your request and will call you shortly with a quote and a delivery plan." : "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability.",
+    note: meat ? "Please note: this email confirms that we received your request. Your order is confirmed once we call you." : "Please note: this email confirms that we received your request. Your booking is confirmed once we call you.",
     details: "Your request",
     contact: "Questions? Call us on " + BUSINESS_PHONE,
     address: "Giorgis, next to Wube Berha Apartment, Addis Ababa",

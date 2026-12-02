@@ -43,7 +43,7 @@ on the website (English or Amharic), listing what they filled in and saying you 
 ## Checking bookings
 - **Email:** one email per booking, subject "New event / catering booking: …" or
   "New room booking: …". Press **Reply** to answer the customer directly (if they gave an email).
-- **Sheet:** two tabs are created automatically, **Event & catering bookings** and **Room bookings**.
+- **Sheet:** tabs are created automatically: **Event & catering bookings**, **Meat supply requests** and **Room bookings**.
   Each row starts with **Received** (date/time) and **Status** = `New`; change the status to
   `Called`, `Confirmed`, `Cancelled` etc. as you follow up.
 - Install the **Google Sheets** app on your phone to check bookings anywhere.

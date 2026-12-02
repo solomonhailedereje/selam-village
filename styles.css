@@ -473,3 +473,22 @@ html[lang="am"] .hero-am { font-size: inherit; font-weight: 700; opacity: 1; mar
   .cat-intro { grid-template-columns: 1fr auto; align-items: start; gap: 20px; }
   .cat-video { height: auto; width: clamp(120px, 30vw, 180px); }
 }
+/* Meat supply: meat types with optional quantity */
+.meat-needs { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.meat-needs legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0; margin-bottom: 4px; }
+.meat-hint { margin: 0 0 4px; font-size: .88rem; color: var(--muted); }
+.meat-row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 16px; align-items: end; padding: 12px 14px; border: 1px solid var(--line); background: var(--white); }
+.meat-row .check { flex-direction: row; align-items: center; gap: 10px; font-size: 1rem; cursor: pointer; align-self: center; }
+.meat-row .check input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; padding: 0; }
+.meat-row .qty span { font-weight: 500; color: var(--muted); font-size: .85rem; }
+.meat-needs.invalid .meat-row { border-color: #b3261e; }
+@media (max-width: 560px) { .meat-row { grid-template-columns: 1fr; gap: 10px; } }
+/* Catering: two event packages side by side, meat supply full width below */
+.packages-2 { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 900px) { .packages-2 { grid-template-columns: 1fr; } }
+.form-grid .fw[hidden] { display: none; }
+/* Home: six teaser cards (3 + 3) */
+.cards-6 .card, .cards-6 .card:nth-child(n) { grid-column: span 2; }
+@media (max-width: 900px) { .cards-6 .card, .cards-6 .card:nth-child(n) { grid-column: span 1; } }
+@media (max-width: 560px) { .cards-6 .card, .cards-6 .card:nth-child(n) { grid-column: auto; } }
+.page-meat .page-hero { background-position: center 70%; }

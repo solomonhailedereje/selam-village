@@ -68,6 +68,8 @@
   const nodes = document.querySelectorAll("[data-i18n]");
   const EN = { ...window.SELAM_EN_EXTRA };
   nodes.forEach(n => { if (n.textContent.trim()) EN[n.dataset.i18n] = n.textContent; });
+  const phNodes = document.querySelectorAll("[data-i18n-ph]");
+  phNodes.forEach(n => { EN[n.dataset.i18nPh] = n.placeholder; });
   const AM = window.SELAM_AM || {};
   let lang = "en";
   const t = key => (lang === "am" ? AM[key] : EN[key]) ?? EN[key] ?? key;
@@ -76,6 +78,7 @@
     lang = next === "am" ? "am" : "en";
     document.documentElement.lang = lang;
     nodes.forEach(n => { n.textContent = t(n.dataset.i18n); });
+    phNodes.forEach(n => { n.placeholder = t(n.dataset.i18nPh); });
     document.querySelectorAll(".lang-toggle button").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
     datePickers.forEach(p => {
       const am = lang === "am";
@@ -124,11 +127,8 @@
     const cards = document.querySelectorAll(`[data-${attr}]`);
     const choose = (value, scroll) => {
       const sel = form.elements[field];
-      if (sel && [...sel.options].some(o => o.value === value)) sel.value = value;
+      if (sel && [...sel.options].some(o => o.value === value)) { sel.value = value; sel.dispatchEvent(new Event("change")); }
       if (attr === "pkg") {
-        if (value === "inhouse" && form.elements.where.value === "there") form.elements.where.value = "hall";
-        if (value === "wedding") form.elements.type.value = "wedding";
-        if (value === "corporate") form.elements.type.value = "corporate";
       }
       cards.forEach(c => c.classList.toggle("chosen", c.dataset[attr] === value));
       form.classList.remove("flash"); void form.offsetWidth; form.classList.add("flash");
@@ -148,12 +148,40 @@
     if (where && form.elements.where && [...form.elements.where.options].some(o => o.value === where)) form.elements.where.value = where;
   });
 
+  /* ================= Catering form: At Selam Village → choose the hall; at your place → venue + address ================= */
+  const inquire = document.getElementById("inquire");
+  if (inquire && inquire.elements.pkg && inquire.elements.where) {
+    const where = inquire.elements.where;
+    const setVenue = () => {
+      const pkg = inquire.elements.pkg.value;
+      if (pkg === "inhouse" && where.value === "there") where.value = "hall";
+      where.querySelector('option[value="there"]').hidden = pkg === "inhouse";
+      const away = pkg === "away" || (pkg !== "inhouse" && where.value === "there");
+      inquire.querySelectorAll(".fw-where").forEach(el => { el.hidden = pkg === "away"; el.querySelectorAll("select").forEach(x => { x.disabled = pkg === "away"; }); });
+      inquire.querySelectorAll(".fw-away").forEach(el => { el.hidden = !away; el.querySelectorAll("input, select").forEach(x => { x.disabled = !away; }); });
+    };
+    where.addEventListener("change", setVenue);
+    inquire.elements.pkg.addEventListener("change", setVenue);
+    setVenue();
+  }
+
+  /* ================= Meat supply form: typing a quantity ticks that meat; unticking clears it ================= */
+  document.querySelectorAll(".meat-row").forEach(row => {
+    const box = row.querySelector('input[type="checkbox"]'), kg = row.querySelector('input[type="number"]');
+    kg.addEventListener("input", () => { if (kg.value) box.checked = true; row.closest("fieldset").classList.remove("invalid"); });
+    box.addEventListener("change", () => { if (!box.checked) kg.value = ""; row.closest("fieldset").classList.remove("invalid"); });
+  });
+
   /* ================= Booking forms → Google Sheet + email ================= */
   // Column names in the sheet are always English, whatever language the visitor uses
   const FIELD_LABELS = {
     pkg: "Package", room: "Room", where: "Where", type: "Event type", name: "Name", phone: "Phone",
     email: "Email", date: "Event date", checkin: "Check in", checkout: "Check out",
     guests: "Guests", rooms: "Rooms", msg: "Message",
+    business: "Business", btype: "Business type", ox: "Ox", ox_kg: "Ox kg per delivery",
+    goat: "Goat", goat_kg: "Goat kg per delivery", lamb: "Lamb", lamb_kg: "Lamb kg per delivery",
+    cuts: "Cuts", freq: "How often", address: "Delivery address",
+    venue: "Venue", venue_address: "Venue address",
   };
   document.querySelectorAll("form.booking-form").forEach(form => {
     const status = form.querySelector(".form-status");
@@ -166,7 +194,7 @@
     form.addEventListener("submit", async e => {
       e.preventDefault();
       let ok = true;
-      form.querySelectorAll("[required]").forEach(f => {
+      form.querySelectorAll("[required]:not(:disabled)").forEach(f => {
         const bad = !f.value.trim() || (f.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value.trim()));
         f.classList.toggle("invalid", bad);
         const et = f.nextElementSibling;
@@ -174,8 +202,16 @@
         if (bad) ok = false;
       });
       if (!ok) return say("form.err", true);
+      // "Tick at least one" groups (meat supply: ox / goat / lamb)
+      for (const group of form.querySelectorAll("[data-need-one]")) {
+        if (group.disabled || group.closest("[hidden]")) continue;
+        const none = !group.querySelector('input[type="checkbox"]:checked');
+        group.classList.toggle("invalid", none);
+        if (none) return say("meat.err", true);
+      }
 
       const valueOf = (el, english) => {
+        if (el.type === "checkbox") return el.checked ? (english ? "Yes" : "✓") : "";
         if (el.tagName === "SELECT") {
           const opt = el.options[el.selectedIndex];
           return english ? (EN[opt.dataset.i18n] || opt.text) : opt.text;
@@ -185,17 +221,22 @@
       };
       const fields = [];
       [...form.elements].forEach(el => {
-        if (!el.name || el.type === "submit" || el.name === "website") return;
+        if (!el.name || el.type === "submit" || el.name === "website" || el.disabled) return;
+        if (el.type === "checkbox" && !el.checked) return;
         fields.push([FIELD_LABELS[el.name] || el.name, valueOf(el, true) || "-"]);
       });
       fields.push(["Language", lang === "am" ? "Amharic" : "English"]);
       // The same details as the visitor saw them (their language), for their confirmation email
       const shown = [];
       [...form.elements].forEach(el => {
-        if (!el.name || el.type === "submit" || el.name === "website") return;
+        if (!el.name || el.type === "submit" || el.name === "website" || el.disabled) return;
+        if (el.type === "checkbox" && !el.checked) return;
         const label = el.closest("label")?.querySelector("span")?.textContent.trim() || FIELD_LABELS[el.name] || el.name;
         let v = valueOf(el, false);
         if (el.type === "date" && el.value) v = lang === "am" ? ethLabel(isoToEth(el.value)) : el.value;
+        // Meat supply: show "Ox (beef): 50 kg" in the customer's email instead of a separate kg line
+        if (el.name.endsWith("_kg")) return;
+        if (el.type === "checkbox") { const kg = form.elements[el.name + "_kg"]?.value; v = kg ? `${kg} kg` : "✓"; }
         if (v) shown.push([label, v]);
       });
       const summaryNames = (form.dataset.subjectFields || "").split(",").filter(Boolean);
@@ -217,7 +258,7 @@
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
-            form: form.id === "roomForm" ? "Rooms" : "Catering",
+            form: form.id === "roomForm" ? "Rooms" : form.id === "meatForm" ? "Meat" : "Catering",
             summary, fields, shown, lang,
             website: form.elements.website ? form.elements.website.value : "",
           }),
@@ -226,6 +267,7 @@
         form.reset();
         form.querySelectorAll(".et-date select").forEach(sel => { sel.value = ""; });
         document.querySelectorAll(".pkg.chosen").forEach(c => c.classList.remove("chosen"));
+        if (form.elements.pkg) form.elements.pkg.dispatchEvent(new Event("change"));
       } catch (_) {
         say("form.fail", true);
       } finally {
