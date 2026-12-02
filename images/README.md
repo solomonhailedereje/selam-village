@@ -11,3 +11,5 @@ Ethiopian food photos from Wikimedia Commons under free licences (CC0, CC BY, CC
 - To swap any food photo for one of the restaurant's own, overwrite the file in `photos/` with the same name .
 - `story.jpg`: the original Selam Butchery & Grocery shop. It is the Our Story page banner and the photo on the home-page Our Story card.
 - `catering.jpg`: the restaurant's own photo of a catering spread (kitfo, gomen, ayib and more). It is the Catering page banner and the photo on the home-page Catering card.
+- `hero-main.jpg`: the restaurant's own photo of the red ሰላም ቪሌጅ street sign. First slide at the top of the home page.
+- `bar.jpg`: the restaurant's own photo of the bar. Bar & Coffee tab on the menu page, and last slide at the top of the home page.
