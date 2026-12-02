@@ -1,12 +1,13 @@
 # Images
 
 ## `photos/`
-Ethiopian food photos from Wikimedia Commons under free licences (CC0, CC BY, CC BY-SA).
-Authors and licences are listed under **Photo credits** in the footer of every page. Keep that list if you keep the photos.
+Ethiopian food photos from Wikimedia Commons under free licences (CC0, CC BY, CC BY-SA). The Photo credits list was removed from the page footers because they are being replaced with the restaurant's own photos; until each is replaced, CC BY / CC BY-SA photos legally need a credit.
 
 ## Add your own photos
 - `photos/dulet.jpg` and `photos/zilzil-tibs.jpg`: menu photos for Dulet and Zilzil Tibs. Until they exist, the Selam logo shows in their place. Square photos work best.
 - `rooms.jpg`: a photo of a guest room. It appears as the Rooms page banner and on the home-page Rooms card; until it exists a bed icon shows.
-- `garden.jpg`: a photo of the Selam Village garden. It appears automatically as the Garden & Events page banner and in the garden tile; until it exists a green pattern shows.
-- To swap any food photo for one of the restaurant's own, overwrite the file in `photos/` with the same name (and remove its line from the Photo credits in each page footer).
+- `traditional-hall-1.jpg`, `-2.jpg`, `-3.jpg`: the restaurant's own photos of the traditional hall (gallery on the Halls & Events page; `-3` is the large one).
+- `modern-hall.jpg`: a photo of the modern hall for the Halls & Events page; until it exists the event-setup photo shows in its place.
+- To swap any food photo for one of the restaurant's own, overwrite the file in `photos/` with the same name .
 - `story.jpg`: the original Selam Butchery & Grocery shop. It is the Our Story page banner and the photo on the home-page Our Story card.
+- `catering.jpg`: the restaurant's own photo of a catering spread (kitfo, gomen, ayib and more). It is the Catering page banner and the photo on the home-page Catering card.

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Selam Village · Ethiopian Restaurant & Catering since 1988</title>
-  <meta name="description" content="Selam Village, authentic Ethiopian cuisine, dine-in and full-service catering since 1988. Tire siga, ox &amp; goat tibs, dulet, vegetarian dishes, a full bar, a big garden and in-house events in Giorgis, Addis Ababa.">
+  <meta name="description" content="Selam Village, authentic Ethiopian cuisine, dine-in and full-service catering since 1988. Tire siga, ox &amp; goat tibs, dulet, vegetarian dishes, a full bar, a traditional hall, a modern hall and in-house events in Giorgis, Addis Ababa.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Pinyon+Script&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=202611251200">
+  <link rel="stylesheet" href="styles.css?v=202612020000">
   <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png?v=202611262330">
 </head>
@@ -26,7 +26,7 @@
   <nav class="nav-links" id="navLinks">
     <a href="story.html" data-i18n="nav.story">Our Story</a>
     <a href="menu.html" data-i18n="nav.menu">Menu</a>
-    <a href="garden.html" data-i18n="nav.dining">Garden & Events</a>
+    <a href="halls.html" data-i18n="nav.dining">Halls & Events</a>
     <a href="rooms.html" data-i18n="nav.rooms">Rooms</a>
     <a href="catering.html" data-i18n="nav.catering">Catering</a>
   </nav>
@@ -44,7 +44,10 @@
 
 <!-- ============ HERO ============ -->
 <section class="hero">
-  <div class="hero-media"><img src="images/photos/home-heritage.jpg" alt="A traditional Ethiopian home interior with carved niches and woven baskets"></div>
+  <div class="hero-media hero-slides">
+    <img class="slide-catering" src="images/catering.jpg" alt="A Selam Village catering spread: kitfo, gomen, ayib and more in traditional bowls and baskets">
+    <img class="slide-hall" src="images/traditional-hall-3.jpg" alt="The traditional hall at Selam Village, with carved wooden seats, woven reed walls and a fireplace">
+  </div>
   <div class="container hero-box-wrap">
     <div class="hero-box">
       <p class="eyebrow" data-i18n="hero.eyebrow">Ethiopian Kitchen · Dine In · Catering</p>
@@ -52,7 +55,7 @@
         <span class="hero-am lang-am">ሰላም ቪሌጅ</span>
         <span class="hero-en lang-en">Selam Village</span>
       </h1>
-      <p class="hero-lead" data-i18n="hero.lead">More than 35 years of fresh tire siga, sizzling tibs, handmade injera and the warmth of an Ethiopian home, served in our big, green garden. Gather around the mesob, you are family here.</p>
+      <p class="hero-lead" data-i18n="hero.lead">More than 35 years of fresh tire siga, sizzling tibs, handmade injera and the warmth of an Ethiopian home, served in our traditional and modern halls. Gather around the mesob, you are family here.</p>
       <div class="hero-cta">
         <a href="menu.html" class="btn" data-i18n="hero.cta1">Explore the Menu</a>
         <a href="catering.html#inquire" class="btn btn-ghost" data-i18n="hero.cta2">Plan an Event</a>
@@ -72,17 +75,17 @@
         <span class="card-img"><img src="images/photos/tibs.jpg" alt="" loading="lazy"></span>
         <span class="card-body"><strong data-i18n="nav.menu">Menu</strong><span data-i18n="card.menu">Tire siga, kitfo, ox & goat tibs, dulet, vegetarian dishes and a full bar.</span><span class="card-arrow">→</span></span>
       </a>
-      <a class="card reveal" href="garden.html">
+      <a class="card reveal" href="halls.html">
         <span class="card-img"><img src="images/photos/event-setup.jpg" alt="" loading="lazy"></span>
-        <span class="card-body"><strong data-i18n="nav.dining">Garden & Events</strong><span data-i18n="card.garden">Dine under the trees in our big garden, or host your event with us.</span><span class="card-arrow">→</span></span>
+        <span class="card-body"><strong data-i18n="nav.dining">Halls & Events</strong><span data-i18n="card.garden">Our traditional hall and modern hall, ready for your wedding, holiday or company event.</span><span class="card-arrow">→</span></span>
       </a>
       <a class="card reveal" href="catering.html">
-        <span class="card-img"><img src="images/photos/catering-buffet.jpg" alt="" loading="lazy"></span>
+        <span class="card-img"><img src="images/catering.jpg" alt="" loading="lazy"></span>
         <span class="card-body"><strong data-i18n="nav.catering">Catering</strong><span data-i18n="card.catering">Weddings, holidays and company events, plus meat supply for hotels and supermarkets.</span><span class="card-arrow">→</span></span>
       </a>
       <a class="card reveal" href="rooms.html">
         <span class="card-img"><img src="images/rooms.jpg" alt="" loading="lazy" onerror="this.parentNode.classList.add('empty');this.remove()"></span>
-        <span class="card-body"><strong data-i18n="nav.rooms">Rooms</strong><span data-i18n="card.rooms">Guest rooms beside our restaurant and garden. Book a night or a week.</span><span class="card-arrow">→</span></span>
+        <span class="card-body"><strong data-i18n="nav.rooms">Rooms</strong><span data-i18n="card.rooms">Guest rooms beside our restaurant and halls. Book a night or a week.</span><span class="card-arrow">→</span></span>
       </a>
       <a class="card reveal" href="story.html">
         <span class="card-img"><img src="images/story.jpg" alt="" loading="lazy"></span>
@@ -91,6 +94,7 @@
     </div>
   </div>
 </section>
+
 
 </main>
 
@@ -127,34 +131,10 @@
       <iframe title="Selam Village on Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
         src="https://www.google.com/maps?q=SELAM+VILLAGE,+2QR3%2B98W,+Addis+Ababa&amp;ll=9.040987,38.753328&amp;z=17&amp;output=embed"></iframe>
     </div>
-    <details class="credits">
-      <summary data-i18n="gal.credits">Photo credits</summary>
-      <ul>
-        <li>Tere siga, raw beef dish, Ethiopia 2014, Neftalem, <a href="https://commons.wikimedia.org/wiki/File:Tere_siga_-_raw_beef_dish,_Ethiopia_2014.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Tibs in Yod Abyssinia, Jean Rebiffé, <a href="https://commons.wikimedia.org/wiki/File:Tibs_in_Yod_Abyssinia.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Mutton tibs and injera, ShanaliCT, <a href="https://commons.wikimedia.org/wiki/File:Mutton_tibs_and_injera.jpg" target="_blank" rel="noopener">CC BY 4.0</a>, via Wikimedia Commons</li>
-        <li>Beyaynetu ethiopian food, Yonatan Solomon, <a href="https://commons.wikimedia.org/wiki/File:Beyaynetu_ethiopian_food.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Ethiopian vegetarian sampler, Sdkb, <a href="https://commons.wikimedia.org/wiki/File:Ethiopian_vegetarian_sampler.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Ethiopian fasting platter, Jbinthecity, <a href="https://commons.wikimedia.org/wiki/File:Ethiopian_fasting_platter.jpg" target="_blank" rel="noopener">CC0</a>, via Wikimedia Commons</li>
-        <li>Coffee ceremony of Ethiopia and Eritrea 1, ProtoplasmaKid, <a href="https://commons.wikimedia.org/wiki/File:Coffee_ceremony_of_Ethiopia_and_Eritrea_1.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Jebena, O.Mustafin, <a href="https://commons.wikimedia.org/wiki/File:Jebena.jpg" target="_blank" rel="noopener">CC0</a>, via Wikimedia Commons</li>
-        <li>Tej (Ethiopian honey wine) (27241999346), cotterillmike, <a href="https://commons.wikimedia.org/wiki/File:Tej_(Ethiopian_honey_wine)_(27241999346).jpg" target="_blank" rel="noopener">CC0</a>, via Wikimedia Commons</li>
-        <li>Kitfo (ክትፎ), Vipon8, <a href="https://commons.wikimedia.org/wiki/File:Kitfo_(%E1%8A%AD%E1%89%B5%E1%8D%8E).jpg" target="_blank" rel="noopener">CC0</a>, via Wikimedia Commons</li>
-        <li>Ethiopian and Eritrean Mesob, Betselot Yergalem, <a href="https://commons.wikimedia.org/wiki/File:Ethiopian_and_Eritrean_Mesob.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Ethiopia most popular food, Yjohny, <a href="https://commons.wikimedia.org/wiki/File:Ethiopia_most_popular_food.JPG" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Siga Tibs, Khajitdadddy, <a href="https://commons.wikimedia.org/wiki/File:Siga_Tibs.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</li>
-        <li>Elegant banquet setup for wedding reception, Shixart1985, <a href="https://commons.wikimedia.org/wiki/File:Elegant_banquet_setup_for_wedding_reception_with_beautifully_arranged_tables_in_soft_lighting.jpg" target="_blank" rel="noopener">CC BY 2.0</a>, via Wikimedia Commons</li>
-        <li>Interior, Traditional Harari Home, A. Davey, <a href="https://commons.wikimedia.org/wiki/File:Interior,_Traditional_Harari_Home_(2775764645).jpg" target="_blank" rel="noopener">CC BY 2.0</a>, via Wikimedia Commons</li>
-        <li>Addis Abeba Cuisine éthiopienne (7), Ji-Elle, <a href="https://commons.wikimedia.org/wiki/File:Addis-Abeba-Cuisine_%C3%A9thiopienne_(7).jpg" target="_blank" rel="noopener">CC BY-SA 3.0</a>, via Wikimedia Commons</li>
-        <li>A Glass of Whiskey on the Rocks, Benjamin Thompson, <a href="https://commons.wikimedia.org/wiki/File:A_Glass_of_Whiskey_on_the_Rocks.jpg" target="_blank" rel="noopener">CC BY 3.0</a>, via Wikimedia Commons</li>
-        <li>Red and white wine in glass, André Karwath, <a href="https://commons.wikimedia.org/wiki/File:Red_and_white_wine_in_glass.jpg" target="_blank" rel="noopener">CC BY-SA 2.5</a>, via Wikimedia Commons</li>
-        <li>Ethiopian beer, Flickr, Dave Proffer (5), Dave Proffer, <a href="https://commons.wikimedia.org/wiki/File:Ethiopian_beer_-_Flickr_-_Dave_Proffer_(5).jpg" target="_blank" rel="noopener">CC BY 2.0</a>, via Wikimedia Commons</li>
-      </ul>
-    </details>
   </div>
 </footer>
 
-<script src="i18n.js?v=202611251200"></script>
-<script src="script.js?v=202611251200"></script>
+<script src="i18n.js?v=202612020000"></script>
+<script src="script.js?v=202612020000"></script>
 </body>
 </html>

@@ -126,7 +126,7 @@
       const sel = form.elements[field];
       if (sel && [...sel.options].some(o => o.value === value)) sel.value = value;
       if (attr === "pkg") {
-        if (value === "inhouse" && form.elements.where.value === "there") form.elements.where.value = "garden";
+        if (value === "inhouse" && form.elements.where.value === "there") form.elements.where.value = "hall";
         if (value === "wedding") form.elements.type.value = "wedding";
         if (value === "corporate") form.elements.type.value = "corporate";
       }
@@ -143,6 +143,9 @@
     });
     const fromUrl = new URLSearchParams(location.search).get(param);
     if (fromUrl) choose(fromUrl, false);
+    // ?where=hall (or modern/there) pre-selects the "Where?" field
+    const where = new URLSearchParams(location.search).get("where");
+    if (where && form.elements.where && [...form.elements.where.options].some(o => o.value === where)) form.elements.where.value = where;
   });
 
   /* ================= Booking forms → Google Sheet + email ================= */

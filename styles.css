@@ -134,7 +134,7 @@ html[lang="am"] .eyebrow { letter-spacing: .02em; font-size: .9rem; }
 .page-hero h1 { color: var(--white); margin: 0; font-size: clamp(2rem, 4vw, 3rem); }
 .page-hero-am { font-family: var(--font-am); font-size: .95rem; opacity: .8; margin: 0 0 .2em; }
 html[lang="am"] .page-hero-am { display: none; }
-.page-garden .page-hero { background-color: #f1e4e4; }
+.page-halls .page-hero { background-color: #f1e4e4; }
 
 /* ---------- Section heads ---------- */
 .section-head { max-width: 760px; margin-bottom: 40px; }
@@ -279,10 +279,6 @@ html[lang="am"] .page-hero-am { display: none; }
 .footer-links a { text-decoration: none; color: var(--ink); font-weight: 500; }
 .footer-links a::before { content: "→ "; color: var(--accent); }
 .footer-links a:hover { text-decoration: underline; }
-.footer .credits { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 18px; font-size: .82rem; color: var(--muted); }
-.credits summary { cursor: pointer; font-weight: 600; }
-.credits ul { margin: 10px 0 0; padding-left: 18px; line-height: 1.6; }
-.credits a { color: var(--accent); }
 
 /* ---------- Motion ---------- */
 .js .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
@@ -420,3 +416,31 @@ html[lang="am"] .hero-am { font-size: inherit; font-weight: 700; opacity: 1; mar
   background: var(--accent); color: #fff; transition: background .2s; }
 .social a:hover, .social a:focus-visible { background: var(--accent-2); }
 .social svg { width: 20px; height: 20px; }
+
+/* ================= Halls page: traditional + modern ================= */
+.hall-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 80px); align-items: center; }
+.hall-photo { margin: 0; aspect-ratio: 4 / 5; overflow: hidden; background: var(--accent-tint); }
+.hall-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hall-copy .features { margin-bottom: 32px; }
+@media (max-width: 900px) { .hall-grid { grid-template-columns: 1fr; } .hall-photo { aspect-ratio: 16 / 10; } }
+.hall-grid + .hall-grid { margin-top: clamp(56px, 8vw, 96px); padding-top: clamp(56px, 8vw, 96px); border-top: 1px solid var(--line); }
+.hall-flip .hall-photo { order: 2; }
+.hall-title { font-size: clamp(1.5rem, 2.6vw, 2rem); margin: 0 0 .5em; }
+@media (max-width: 900px) { .hall-flip .hall-photo { order: 0; } }
+/* Traditional hall: 3-photo gallery (one large + two stacked) */
+.hall-gallery { display: grid; grid-template-columns: 3fr 2fr; grid-template-rows: 1fr 1fr; gap: 12px; aspect-ratio: 5 / 4; }
+.hall-gallery figure { margin: 0; overflow: hidden; background: var(--band); }
+.hall-gallery .hg-main { grid-row: span 2; }
+.hall-gallery img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s; }
+.hall-gallery figure:hover img { transform: scale(1.04); }
+@media (max-width: 560px) { .hall-gallery { aspect-ratio: 4 / 5; } }
+/* Catering banner: own photo, keep the food (bottom of the photo) in view */
+.page-catering .page-hero { background-position: center 80%; }
+.home-cards .card-img img[src*="catering.jpg"] { object-position: center 75%; }
+/* Home hero: slideshow of two photos (catering → traditional hall), 12s loop, 6s each */
+.hero-slides { position: relative; }
+.hero-slides img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero-slides .slide-catering { object-position: center 75%; }
+.hero-slides .slide-hall { object-position: center 45%; opacity: 0; animation: hero-fade 12s ease-in-out infinite; }
+@keyframes hero-fade { 0%, 42% { opacity: 0; } 50%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hero-slides .slide-hall { animation: none; } }
