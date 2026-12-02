@@ -13,3 +13,5 @@ Ethiopian food photos from Wikimedia Commons under free licences (CC0, CC BY, CC
 - `catering.jpg`: the restaurant's own photo of a catering spread (kitfo, gomen, ayib and more). It is the Catering page banner and the photo on the home-page Catering card.
 - `hero-main.jpg`: the restaurant's own photo of the red ሰላም ቪሌጅ street sign. First slide at the top of the home page.
 - `bar.jpg`: the restaurant's own photo of the bar. Bar & Coffee tab on the menu page, and last slide at the top of the home page.
+- `catering.mp4`: the restaurant's own video of a catering dish. Plays silently on a loop next to the intro text on the Catering page (`catering.jpg` shows while it loads).
+- `catering-2.jpg`: the restaurant's own photo of the dishes from another angle. Fourth slide at the top of the home page.

@@ -234,3 +234,8 @@
     });
   });
 })();
+
+/* Background videos: don't autoplay for visitors who prefer reduced motion */
+if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  document.querySelectorAll("video[autoplay]").forEach(v => { v.removeAttribute("autoplay"); v.pause(); });
+}
