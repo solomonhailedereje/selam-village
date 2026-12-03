@@ -1,8 +1,8 @@
 (() => {
   document.documentElement.classList.add("js");
-  // Paste the Google Apps Script web-app URL here (see google-sheet/SETUP.md).
+  // The Google Apps Script web-app URL is set in config.js (see google-sheet/SETUP.md).
   // While it is empty, forms fall back to opening the visitor's email app.
-  const SHEET_URL = "";
+  const SHEET_URL = window.SELAM_SHEET_URL || "";
   const BOOKING_EMAIL = "info@selamvillage.com"; // fallback only
 
   /* ================= Ethiopian calendar ================= */
@@ -53,6 +53,7 @@
       if (m === 13 && d > pagumeDays(y || todayEth.y)) { d = pagumeDays(y || todayEth.y); day.value = d; }
       input.value = y && m && d ? ethToIso(y, m, d) : "";
       wrap.classList.remove("invalid");
+      input.dispatchEvent(new Event("change")); // e.g. the room form refreshes free rooms and the price
     };
     [day, month, year].forEach(s => s.addEventListener("change", syncToInput));
     const syncFromInput = () => {
@@ -94,6 +95,27 @@
   try { saved = localStorage.getItem("selam-lang"); } catch (_) {}
   setLang(saved === "am" ? "am" : "en");
 
+  /* ================= Visitor counter (Google Sheet "Visits" tab, shown on admin.html) ================= */
+  // Only a random id kept in this browser: no name, no IP address, no cookies.
+  // The admin page can switch counting off for the owner's own devices.
+  if (SHEET_URL) {
+    try {
+      if (localStorage.getItem("selam-admin-ignore") !== "1") {
+        let vid = localStorage.getItem("selam-vid"), isNew = false;
+        if (!vid) { vid = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("selam-vid", vid); isNew = true; }
+        let ref = "";
+        try { const r = document.referrer && new URL(document.referrer); if (r && r.host !== location.host) ref = r.host.replace(/^www\./, ""); } catch (_) {}
+        const body = JSON.stringify({
+          action: "visit", page: location.pathname.split("/").pop() || "index.html", vid, isNew, lang, ref,
+          device: matchMedia("(max-width: 768px)").matches ? "Mobile" : "Computer",
+        });
+        if (!(navigator.sendBeacon && navigator.sendBeacon(SHEET_URL, body))) {
+          fetch(SHEET_URL, { method: "POST", mode: "no-cors", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" }, body }).catch(() => {});
+        }
+      }
+    } catch (_) {}
+  }
+
   /* ================= Nav ================= */
   const burger = document.getElementById("burger");
   const links = document.getElementById("navLinks");
@@ -109,6 +131,44 @@
     document.querySelectorAll(".menu-panel").forEach(p => p.classList.toggle("active", p.dataset.panel === tab.dataset.tab));
   }));
 
+  /* ================= Menu from the Google Sheet (edited on admin.html) ================= */
+  // menu.html keeps the dishes written in the page; once the menu has been saved from the admin page,
+  // the sheet's version replaces them (the last copy is kept in the browser so it shows instantly).
+  const menuPanels = document.querySelectorAll(".menu-panel[data-panel]");
+  if (menuPanels.length && SHEET_URL) {
+    const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const both = (en, am) => `<span class="lang-en">${esc(en || am)}</span><span class="lang-am">${esc(am || en)}</span>`;
+    const tagClass = { signature: "hot", spicy: "hot", special: "hot", vegetarian: "veg", vegan: "veg" };
+    const renderMenu = menu => {
+      menuPanels.forEach(panel => {
+        const cat = panel.dataset.panel;
+        const items = menu.items.filter(it => it.cat === cat);
+        const tab = document.querySelector(`.tab[data-tab="${cat}"]`);
+        if (tab) tab.style.display = items.length ? "" : "none";
+        const cover = menu.covers && menu.covers[cat];
+        const coverImg = panel.querySelector(".panel-img img");
+        if (cover && coverImg) coverImg.src = cover;
+        panel.querySelector(".panel-dishes").innerHTML = items.map(it => {
+          const tag = it.tag ? `<span class="tag ${tagClass[it.tag] || ""}">${both(EN["tag." + it.tag] || it.tag, AM["tag." + it.tag])}</span>` : "";
+          const text = `<div class="dish-head"><h3>${both(it.nameEn, it.nameAm)}</h3>${tag}</div><p>${both(it.descEn, it.descAm)}</p>`;
+          const id = it.id ? ` data-id="${esc(it.id)}"` : "";
+          return it.photo
+            ? `<article class="dish has-thumb"${id}><span class="dish-thumb ph"><img src="${esc(it.photo)}" alt="" loading="lazy" onerror="this.remove()"></span><div class="dish-text">${text}</div></article>`
+            : `<article class="dish"${id}>${text}</article>`;
+        }).join("");
+      });
+      const active = document.querySelector(".tab.active");
+      if (active && active.style.display === "none") { const first = [...document.querySelectorAll(".tab")].find(x => x.style.display !== "none"); if (first) first.click(); }
+      document.dispatchEvent(new CustomEvent("selam:menu", { detail: menu })); // online ordering (order.js)
+    };
+    try { const cached = JSON.parse(localStorage.getItem("selam-menu") || "null"); if (cached && cached.items.length) renderMenu(cached); } catch (_) {}
+    fetch(SHEET_URL + "?action=menu").then(r => r.json()).then(menu => {
+      if (!menu.ok || !Array.isArray(menu.items) || !menu.items.length) return;
+      renderMenu(menu);
+      try { localStorage.setItem("selam-menu", JSON.stringify(menu)); } catch (_) {}
+    }).catch(() => {});
+  }
+
   /* ================= Reveal on scroll ================= */
   const io = new IntersectionObserver(entries => {
     entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
@@ -116,16 +176,22 @@
   document.querySelectorAll(".reveal").forEach(el => io.observe(el));
 
   /* ================= Choice cards → pre-filled form ================= */
-  // Catering packages: [data-pkg] → #inquire select "pkg"; rooms: [data-room] → #roomForm select "room"
+  // Catering packages: [data-pkg] → #inquire select "pkg"; room packages: [data-stay] → #roomForm select "stay"
   const choosers = [
     { attr: "pkg", formId: "inquire", field: "pkg", param: "pkg" },
-    { attr: "room", formId: "roomForm", field: "room", param: "room" },
+    { attr: "stay", formId: "roomForm", field: "stay", param: "stay" },
   ];
   choosers.forEach(({ attr, formId, field, param }) => {
     const form = document.getElementById(formId);
     if (!form) return;
     const cards = document.querySelectorAll(`[data-${attr}]`);
     const choose = (value, scroll) => {
+      // Room booking: the form only appears once the guest has picked the day or the night package
+      if (attr === "stay") {
+        if (!["day", "night"].includes(value)) return;
+        form.hidden = false;
+        form.classList.add("in");
+      }
       const sel = form.elements[field];
       if (sel && [...sel.options].some(o => o.value === value)) { sel.value = value; sel.dispatchEvent(new Event("change")); }
       if (attr === "pkg") {
@@ -182,7 +248,109 @@
     goat: "Goat", goat_kg: "Goat kg per delivery", lamb: "Lamb", lamb_kg: "Lamb kg per delivery",
     cuts: "Cuts", freq: "How often", address: "Delivery address",
     venue: "Venue", venue_address: "Venue address",
+    nationality: "Nationality", home: "Home address", idtype: "ID type", idnumber: "ID number", stay: "Stay type",
   };
+
+  document.querySelectorAll('input[type="file"]').forEach(f => f.addEventListener("change", () => f.classList.remove("invalid")));
+
+  /* ================= Rooms: live free rooms, price and payment choice (rooms.html) ================= */
+  const roomForm = document.getElementById("roomForm");
+  let roomQuote = null; // last answer from the sheet for the chosen dates
+  if (roomForm && SHEET_URL) {
+    const el = roomForm.elements;
+    const box = document.getElementById("availBox");
+    const payChoice = document.getElementById("payChoice");
+    const submitBtn = roomForm.querySelector('[type="submit"]');
+    const fmt = n => Number(n || 0).toLocaleString("en-US");
+    const fill = (key, vars) => t(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+    const setSubmit = key => { submitBtn.dataset.i18n = key; submitBtn.textContent = t(key); };
+    let timer, seq = 0;
+
+    const render = () => {
+      const q = roomQuote;
+      const stayDay = el.stay.value === "day";
+      // Package cards: price and hours, and free rooms once dates are chosen (for the package being booked)
+      document.querySelectorAll(".pkg-live[data-live]").forEach(p => {
+        const ty = q && q.types[0];
+        if (!ty) { p.textContent = ""; return; }
+        const day = p.dataset.live === "day";
+        const price = day ? (ty.priceDay ? fill("av.cardDay", { p: fmt(ty.priceDay), h: q.dayHours }) : q.dayHours)
+          : (ty.priceNight ? fill("av.cardNight", { p: fmt(ty.priceNight), h: q.checkIn }) : fill("av.checkin", { h: q.checkIn }));
+        const mine = day === stayDay;
+        const free = q.valid && mine ? (ty.free > 0 ? fill("av.cardFree", { n: ty.free }) : `<span class="none">${t("av.cardNone")}</span>`) : "";
+        p.innerHTML = [price, free].filter(Boolean).join(" · ");
+      });
+      if (!q || !q.valid) {
+        box.hidden = false;
+        box.className = "full avail";
+        box.textContent = q ? t("av.dates") : t("av.loading");
+        payChoice.hidden = true;
+        setSubmit("form.submit");
+        return;
+      }
+      const ty = q.types[0];
+      const rooms = Math.max(1, +el.rooms.value || 1);
+      box.hidden = false;
+      if (!ty || ty.free < rooms) {
+        box.className = "full avail bad";
+        box.textContent = !ty || ty.free === 0 ? t("av.none") : fill("av.few", { n: ty.free });
+        payChoice.hidden = true;
+        setSubmit("form.submit");
+        return;
+      }
+      const total = ty.total * rooms;
+      const line = stayDay ? fill("av.day", { h: q.dayHours, p: fmt(ty.priceDay) }) : fill("av.nights", { n: q.nights, p: fmt(ty.priceNight) });
+      box.className = "full avail";
+      box.innerHTML = `<b>${fill("av.free", { n: ty.free })}</b><br>` +
+        (total > 0 ? `${line}${rooms > 1 ? fill("av.rooms", { n: rooms }) : ""}<span class="total">${fill("av.total", { t: fmt(total) })}</span>` : t("av.ask"));
+      payChoice.hidden = !(q.payOnline && total > 0);
+      const online = !payChoice.hidden && roomForm.querySelector('input[name="payment"]:checked').value === "telebirr";
+      setSubmit(online ? "pay.go" : "form.submit");
+    };
+    roomForm.renderQuote = render;
+
+    const refresh = () => {
+      const stayDay = el.stay.value === "day";
+      roomForm.querySelectorAll(".fw-night").forEach(x => { x.hidden = stayDay; x.querySelectorAll("input").forEach(i => { i.disabled = stayDay; }); });
+      const ci = el.checkin.value, co = stayDay ? ci : el.checkout.value;
+      const my = ++seq;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetch(`${SHEET_URL}?action=rooms&stay=${stayDay ? "day" : "night"}&ci=${encodeURIComponent(ci)}&co=${encodeURIComponent(co)}`)
+          .then(r => r.json()).then(q => { if (my === seq && q.ok) { roomQuote = q; render(); } }).catch(() => {});
+      }, 250);
+      render();
+    };
+    ["stay", "checkin", "checkout", "rooms"].forEach(n => el[n].addEventListener("change", refresh));
+    el.rooms.addEventListener("input", render);
+    roomForm.querySelectorAll('input[name="payment"]').forEach(r => r.addEventListener("change", render));
+    document.querySelectorAll(".lang-toggle button").forEach(b => b.addEventListener("click", render));
+    refresh();
+  }
+
+  // ID document for the room form: photos are shrunk (max 2000 px JPEG), PDFs are sent as they are (max 5 MB)
+  const readDoc = file => new Promise((resolve, reject) => {
+    if (!file) return reject(new Error("doc.err"));
+    const toBase64 = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
+    if (file.type === "application/pdf") {
+      if (file.size > 5 * 1024 * 1024) return reject(new Error("doc.big"));
+      return toBase64(file).then(data => resolve({ name: file.name, mime: file.type, data }));
+    }
+    if (!/^image\//.test(file.type)) return reject(new Error("doc.err"));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve({ name: file.name, mime: "image/jpeg", data: c.toDataURL("image/jpeg", 0.85).split(",")[1] });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("doc.err")); };
+    img.src = url;
+  });
   document.querySelectorAll("form.booking-form").forEach(form => {
     const status = form.querySelector(".form-status");
     const button = form.querySelector('[type="submit"]');
@@ -201,7 +369,14 @@
         if (et && et.classList.contains("et-date")) et.classList.toggle("invalid", bad);
         if (bad) ok = false;
       });
-      if (!ok) return say("form.err", true);
+      if (!ok) {
+        const bad = [...form.querySelectorAll(".invalid")].filter(x => x.matches("input, select, textarea"));
+        return say(bad.length === 1 && bad[0].type === "file" ? "doc.err" : "form.err", true);
+      }
+      if (form === roomForm && roomQuote && roomQuote.valid) {
+        const ty = roomQuote.types[0];
+        if (!ty || ty.free < Math.max(1, +form.elements.rooms.value || 1)) return say("err.norooms", true);
+      }
       // "Tick at least one" groups (meat supply: ox / goat / lamb)
       for (const group of form.querySelectorAll("[data-need-one]")) {
         if (group.disabled || group.closest("[hidden]")) continue;
@@ -221,7 +396,7 @@
       };
       const fields = [];
       [...form.elements].forEach(el => {
-        if (!el.name || el.type === "submit" || el.name === "website" || el.disabled) return;
+        if (!el.name || el.type === "submit" || el.type === "file" || el.type === "radio" || el.name === "website" || el.disabled) return;
         if (el.type === "checkbox" && !el.checked) return;
         fields.push([FIELD_LABELS[el.name] || el.name, valueOf(el, true) || "-"]);
       });
@@ -229,7 +404,7 @@
       // The same details as the visitor saw them (their language), for their confirmation email
       const shown = [];
       [...form.elements].forEach(el => {
-        if (!el.name || el.type === "submit" || el.name === "website" || el.disabled) return;
+        if (!el.name || el.type === "submit" || el.type === "file" || el.type === "radio" || el.name === "website" || el.disabled) return;
         if (el.type === "checkbox" && !el.checked) return;
         const label = el.closest("label")?.querySelector("span")?.textContent.trim() || FIELD_LABELS[el.name] || el.name;
         let v = valueOf(el, false);
@@ -252,24 +427,46 @@
       }
       button.disabled = true;
       say("form.sending");
+      const docInput = form.querySelector('input[type="file"][name="doc"]');
+      let doc = null;
+      if (docInput) {
+        try { doc = await readDoc(docInput.files[0]); } catch (err) {
+          docInput.classList.add("invalid");
+          button.disabled = false;
+          return say(err.message === "doc.big" ? "doc.big" : "doc.err", true);
+        }
+        docInput.classList.remove("invalid");
+      }
+      const payBox = form.querySelector("#payChoice");
+      const payment = payBox && !payBox.hidden ? form.querySelector('input[name="payment"]:checked').value : "hotel";
+      const payload = {
+        form: form.id === "roomForm" ? "Rooms" : form.id === "meatForm" ? "Meat" : "Catering",
+        summary, fields, shown, lang, doc, payment, site: location.href,
+        website: form.elements.website ? form.elements.website.value : "",
+      };
       try {
-        await fetch(SHEET_URL, {
+        if (doc) {
+          // Room bookings: read the answer, so a refused booking (e.g. a bad document) is not shown as sent
+          const res = await fetch(SHEET_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
+          const out = await res.json();
+          if (!out.ok) throw new Error(out.error);
+          if (out.payUrl) { say("pay.redirect"); window.location.href = out.payUrl; return; }
+          if (out.payError) { say("pay.err"); form.reset(); return; }
+        } else await fetch(SHEET_URL, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            form: form.id === "roomForm" ? "Rooms" : form.id === "meatForm" ? "Meat" : "Catering",
-            summary, fields, shown, lang,
-            website: form.elements.website ? form.elements.website.value : "",
-          }),
+          body: JSON.stringify(payload),
         });
-        say("form.sent");
+        say(form.dataset.sentKey || "form.sent");
         form.reset();
         form.querySelectorAll(".et-date select").forEach(sel => { sel.value = ""; });
         document.querySelectorAll(".pkg.chosen").forEach(c => c.classList.remove("chosen"));
         if (form.elements.pkg) form.elements.pkg.dispatchEvent(new Event("change"));
-      } catch (_) {
-        say("form.fail", true);
+        if (form.elements.stay) form.elements.stay.dispatchEvent(new Event("change"));
+      } catch (err) {
+        const code = String(err && err.message);
+        say(/^DOC_/.test(code) ? (code === "DOC_TOO_LARGE" ? "doc.big" : "doc.err") : code === "NO_ROOMS" ? "err.norooms" : code === "PAST_DATE" ? "err.past" : "form.fail", true);
       } finally {
         button.disabled = false;
       }

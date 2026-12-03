@@ -4,6 +4,10 @@
  * Paste this whole file into the Google Sheet's Extensions → Apps Script editor,
  * then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).
  * Full steps: google-sheet/SETUP.md
+ *
+ * It also powers the admin page (admin.html): visitor counts, orders, and the menu editor.
+ * The admin password is NOT in this file (it is public on GitHub): set it in
+ * Project Settings → Script properties → ADMIN_PASSWORD.
  */
 
 // Who gets the notification emails. Leave empty to use the Google account that owns this sheet.
@@ -17,14 +21,26 @@ const BUSINESS_PHONE = "+251 95 831 2525";
 const SHEET_NAMES = {
   Catering: "Event & catering bookings",
   Meat: "Meat supply requests",
-  Rooms: "Room bookings",
+  Rooms: "Room reservations",
 };
 
 function doPost(e) {
+  let data;
+  try { data = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: "Bad request" }); }
+  if (e.parameter && e.parameter.action === "telebirrNotify") return telebirrNotify_(data); // telebirr payment callback
+  if (data.action === "visit") return logVisit_(data);
+  if (data.action) return admin_(data);
+  if (data.form === "Rooms") return webReservation_(data);
+  if (data.form === "Food") {
+    try { return json_(webFoodOrder_(data)); } catch (err) { console.error(err); return json_({ ok: false, error: String(err.message || err) }); }
+  }
+  return saveBooking_(data);
+}
+
+function saveBooking_(data) {
   const lock = LockService.getScriptLock();
   lock.tryLock(10000);
   try {
-    const data = JSON.parse(e.postData.contents);
     if (data.website) return json_({ ok: true }); // spam trap filled in → ignore silently
 
     const fields = Array.isArray(data.fields) ? data.fields : [];
@@ -42,7 +58,7 @@ function doPost(e) {
     sheet.setFrozenRows(1);
 
     const valueOf = label => { const f = fields.find(x => x[0] === label); return f ? f[1] : ""; };
-    const row = headers.map(h => h === "Received" ? new Date() : h === "Status" ? "New" : valueOf(h));
+    const row = headers.map(h => h === "Received" ? new Date() : h === "Status" ? "New" : text_(valueOf(h)));
     sheet.appendRow(row);
 
     // Email notification
@@ -71,7 +87,14 @@ function doPost(e) {
 }
 
 // Lets you open the web-app URL in a browser to check it is running
-function doGet() {
+// ?action=menu gives the menu shown on menu.html
+// ?action=rooms gives prices and free rooms for rooms.html; ?action=booking gives a booking's status for booking.html
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.action === "menu") return json_(publicMenu_());
+  if (p.action === "rooms") return json_(publicRooms_(p));
+  if (p.action === "booking") return json_(bookingStatus_(p.code));
+  if (p.action === "order") return json_(foodOrderStatus_(p.code));
   return json_({ ok: true, message: "Selam Village booking endpoint is running." });
 }
 
@@ -92,7 +115,7 @@ function sendConfirmation_(data, fields, customerEmail, replyTo) {
   const T = am ? {
     subject: rooms ? "ሰላም ቪሌጅ፤ የክፍል ጥያቄዎ ደርሶናል" : meat ? "ሰላም ቪሌጅ፤ የሥጋ አቅርቦት ጥያቄዎ ደርሶናል" : "ሰላም ቪሌጅ፤ የዝግጅት ጥያቄዎ ደርሶናል",
     hello: "ጤና ይስጥልኝ " + name + "፣",
-    intro: meat ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ዋጋና የማድረሻ ዕቅድ ይዘን በቅርቡ እንደውልልዎታለን።" : "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን።",
+    intro: meat ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ዋጋና የማድረሻ ዕቅድ ይዘን በቅርቡ እንደውልልዎታለን።" : rooms ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን። ክፍልዎ ሲረጋገጥ የቦታ ማስያዣ QR ኮድዎን በኢሜይል እንልክልዎታለን።" : "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን።",
     note: meat ? "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ትዕዛዙ የሚረጋገጠው በስልክ ስናረጋግጥልዎ ነው።" : "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ቦታ የሚያዘው በስልክ ስናረጋግጥልዎ ነው።",
     details: "የላኩልን መረጃ",
     contact: "ለማንኛውም ጥያቄ ይደውሉልን፤ " + BUSINESS_PHONE,
@@ -101,7 +124,7 @@ function sendConfirmation_(data, fields, customerEmail, replyTo) {
   } : {
     subject: rooms ? "Selam Village: we received your room request" : meat ? "Selam Village: we received your meat supply request" : "Selam Village: we received your event request",
     hello: "Dear " + name + ",",
-    intro: meat ? "Thank you for choosing Selam Village. We have received your request and will call you shortly with a quote and a delivery plan." : "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability.",
+    intro: meat ? "Thank you for choosing Selam Village. We have received your request and will call you shortly with a quote and a delivery plan." : rooms ? "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability. Once your room is confirmed, we will email you your booking QR code." : "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability.",
     note: meat ? "Please note: this email confirms that we received your request. Your order is confirmed once we call you." : "Please note: this email confirms that we received your request. Your booking is confirmed once we call you.",
     details: "Your request",
     contact: "Questions? Call us on " + BUSINESS_PHONE,
@@ -130,4 +153,1390 @@ function sendConfirmation_(data, fields, customerEmail, replyTo) {
     to: customerEmail, subject: T.subject, body: body, htmlBody: html,
     name: am ? "ሰላም ቪሌጅ" : "Selam Village", replyTo: replyTo,
   });
+}
+
+/* ======================================================================
+ * Visitor counting
+ * Each page view on the website sends: page, a random visitor id kept in the visitor's browser
+ * (no name, no IP address, no cookies), language, where they came from and phone/computer.
+ * ==================================================================== */
+const VISITS_SHEET = "Visits";
+const VISIT_HEADERS = ["Time", "Page", "Visitor", "New visitor", "Language", "Came from", "Device"];
+
+function logVisit_(data) {
+  const clip = (v, n) => safe_(String(v == null ? "" : v).slice(0, n));
+  const sheet = sheet_(VISITS_SHEET, VISIT_HEADERS);
+  sheet.appendRow([
+    new Date(),
+    clip(data.page, 80) || "index.html",
+    clip(data.vid, 40),
+    data.isNew ? "Yes" : "No",
+    data.lang === "am" ? "Amharic" : "English",
+    clip(data.ref, 120),
+    data.device === "Mobile" ? "Mobile" : "Computer",
+  ]);
+  return json_({ ok: true });
+}
+
+/* ======================================================================
+ * Admin page (admin.html)
+ * ==================================================================== */
+const MENU_SHEET = "Menu";
+const MENU_HEADERS = ["Category", "Name (English)", "Name (Amharic)", "Description (English)", "Description (Amharic)", "Tag", "Photo", "Show",
+  "ID", "Price", "Order online"];
+const MENU_CATEGORIES = ["meat", "vegetarian", "vegan", "bar"];
+const MENU_TAGS = ["", "signature", "chef", "spicy", "special", "share", "vegetarian", "vegan", "ritual"];
+
+// Actions only the owner may use; everything else is open to every signed-in staff member
+// What each role may do. The owner may do everything.
+const ROLE_ACTIONS = {
+  // Reception: rooms, kitchen and website orders
+  reception: ["me", "orders", "setStatus", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "translate",
+    "listFood", "setFoodStatus", "setSoldOut"],
+  // Rooms coordinator: free rooms, reservations, check-in / check-out (by name or QR code)
+  rooms: ["me", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "translate"],
+  // Kitchen coordinator: receives the online food orders, marks dishes "finished today"
+  kitchen: ["me", "listFood", "setFoodStatus", "setSoldOut", "translate"],
+  // Butcher: receives the meat supply requests, with everything the customer filled in (and nothing else)
+  butcher: ["me", "orders", "setStatus", "translate"],
+};
+const ROLES = ["owner", "reception", "rooms", "kitchen", "butcher"];
+// Which website request sheets each role sees on the Orders page (the owner and reception see all)
+const ORDER_KINDS = { butcher: ["Meat"] };
+
+function admin_(data) {
+  try {
+    if (data.action === "login") return json_(Object.assign({ ok: true }, login_(data)));
+    const who = session_(data.token);
+    if (who.role !== "owner" && (ROLE_ACTIONS[who.role] || []).indexOf(data.action) < 0) throw new Error("NOT_ALLOWED");
+    switch (data.action) {
+      case "me": return json_({ ok: true, name: who.name, role: who.role, user: who.user });
+      case "dashboard": return json_(Object.assign({ ok: true }, dashboard_(data.days)));
+      case "orders": return json_({ ok: true, orders: orders_(who), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
+      case "setStatus": setStatus_(data, who); return json_({ ok: true });
+      case "getMenu": return json_(Object.assign({ ok: true }, readMenu_(false)));
+      case "saveMenu": saveMenu_(data); return json_({ ok: true });
+      case "upload": return json_({ ok: true, url: upload_(data) });
+      case "listRes": return json_(Object.assign({ ok: true, reservations: listRes_() }, roomInfo_()));
+      case "saveRes": return json_({ ok: true, reservation: saveRes_(data, who) });
+      case "setResStatus": return json_(Object.assign({ ok: true }, setResStatus_(data, who)));
+      case "sendQr": return json_({ ok: true, emailed: sendQr_(data, who) });
+      case "getDoc": return json_(Object.assign({ ok: true }, getDoc_(data)));
+      case "getPayment": return json_({ ok: true, payment: telebirrSettings_(), food: foodSettings_(), prices: pricesShown_() });
+      case "setPricesShown": return json_({ ok: true, prices: setPricesShown_(data) });
+      case "savePayment": return json_({ ok: true, payment: saveTelebirr_(data) });
+      case "testPayment": return json_({ ok: true, payment: testTelebirr_() });
+      case "setPaymentOn": return json_({ ok: true, payment: setTelebirrOn_(!!data.on) });
+      case "translate": return json_({ ok: true, texts: translate_(data) });
+      case "listFood": return json_(Object.assign({ ok: true }, listFood_()));
+      case "setFoodStatus": return json_({ ok: true, order: setFoodStatus_(data, who) });
+      case "setSoldOut": setSoldOut_(data); return json_(Object.assign({ ok: true }, listFood_()));
+      case "saveFoodSettings": saveFoodSettings_(data); return json_({ ok: true, settings: foodSettings_() });
+      case "freeRooms": return json_({ ok: true, rooms: freeRoomNumbers_(data) });
+      case "saveRoomSettings": saveRoomSettings_(data); return json_(Object.assign({ ok: true }, roomInfo_()));
+      case "listStaff": return json_({ ok: true, staff: publicStaff_() });
+      case "saveStaff": saveStaff_(data); return json_({ ok: true, staff: publicStaff_() });
+      default: return json_({ ok: false, error: "Unknown action" });
+    }
+  } catch (err) {
+    return json_({ ok: false, error: err && err.message ? err.message : String(err) });
+  }
+}
+
+/* ---------- Staff accounts & sign in ----------
+ * The owner signs in with user name "owner" and the ADMIN_PASSWORD script property.
+ * The owner creates the other staff accounts on the admin page (Staff). They are kept in the
+ * script properties (not in the sheet), with salted password hashes only. */
+function staffList_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("STAFF") || "[]"); } catch (err) { return []; }
+}
+function publicStaff_() {
+  return staffList_().map(s => ({ user: s.user, name: s.name, role: s.role, active: s.active !== false }));
+}
+function hash_(salt, password) {
+  let h = salt + "|" + password;
+  for (let i = 0; i < 300; i++) h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + salt));
+  return h;
+}
+
+function login_(data) {
+  const user = String(data.user || "").trim().toLowerCase();
+  const password = String(data.password || "");
+  const cache = CacheService.getScriptCache();
+  const failKey = "fails:" + user;
+  if (Number(cache.get(failKey) || 0) >= 8 || Number(cache.get("fails") || 0) >= 40) throw new Error("LOCKED");
+  let who = null;
+  if (user === "owner") {
+    const real = PropertiesService.getScriptProperties().getProperty("ADMIN_PASSWORD");
+    if (!real) throw new Error("NO_PASSWORD");
+    if (password === real) who = { user: "owner", name: "Owner", role: "owner" };
+  } else {
+    const s = staffList_().filter(x => x.user === user && x.active !== false)[0];
+    if (s && hash_(s.salt, password) === s.hash) who = { user: s.user, name: s.name, role: s.role };
+  }
+  if (!who) {
+    cache.put(failKey, String(Number(cache.get(failKey) || 0) + 1), 900);
+    cache.put("fails", String(Number(cache.get("fails") || 0) + 1), 900);
+    throw new Error("WRONG_PASSWORD");
+  }
+  const token = Utilities.getUuid();
+  cache.put("sess:" + token, JSON.stringify(who), 21600); // 6 hours, renewed while in use
+  return { token: token, name: who.name, role: who.role, user: who.user };
+}
+
+function session_(token) {
+  const cache = CacheService.getScriptCache();
+  const raw = token && cache.get("sess:" + token);
+  if (!raw) throw new Error("SESSION_EXPIRED");
+  const who = JSON.parse(raw);
+  if (who.user !== "owner") { // a deactivated account or a changed role takes effect at once
+    const s = staffList_().filter(x => x.user === who.user)[0];
+    if (!s || s.active === false) { cache.remove("sess:" + token); throw new Error("SESSION_EXPIRED"); }
+    who.role = s.role; who.name = s.name;
+  }
+  cache.put("sess:" + token, JSON.stringify(who), 21600);
+  return who;
+}
+
+function saveStaff_(data) {
+  const user = String(data.user || "").trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,30}$/.test(user) || user === "owner") throw new Error("User name: 2 to 30 letters or digits, no spaces (and not \"owner\").");
+  const name = String(data.name || "").trim().slice(0, 60);
+  if (!name) throw new Error("Please enter the person's name.");
+  const role = ROLES.indexOf(data.role) >= 0 ? data.role : "reception";
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    let s = list.filter(x => x.user === user)[0];
+    if (!s) {
+      if (data.isNew === false) throw new Error("No such account");
+      s = { user: user };
+      list.push(s);
+    } else if (data.isNew) {
+      throw new Error("That user name is already taken.");
+    }
+    s.name = name; s.role = role; s.active = data.active !== false;
+    if (data.password) {
+      if (String(data.password).length < 8) throw new Error("The password must be at least 8 characters.");
+      s.salt = Utilities.getUuid();
+      s.hash = hash_(s.salt, String(data.password));
+    }
+    if (!s.hash) throw new Error("Please set a password.");
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function dashboard_(daysWanted) {
+  const days = Math.min(Math.max(Number(daysWanted) || 30, 1), 365);
+  const tz = Session.getScriptTimeZone();
+  const dayKey = d => Utilities.formatDate(d, tz, "yyyy-MM-dd");
+  const now = Date.now();
+  const keys = [];
+  for (let i = days - 1; i >= 0; i--) keys.push(dayKey(new Date(now - i * 864e5)));
+  const first = keys[0];
+  const inRange = d => d instanceof Date && dayKey(d) >= first;
+
+  // Visits
+  const perDay = {};
+  keys.forEach(k => { perDay[k] = { views: 0, ids: {} }; });
+  const all = {}, pages = {}, refs = {}, langs = {}, devices = {};
+  let views = 0, newVisitors = 0;
+  const add = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  const vs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(VISITS_SHEET);
+  if (vs && vs.getLastRow() > 1) {
+    vs.getRange(2, 1, vs.getLastRow() - 1, VISIT_HEADERS.length).getValues().forEach(r => {
+      if (!inRange(r[0])) return;
+      const k = dayKey(r[0]);
+      if (!perDay[k]) return;
+      views++;
+      perDay[k].views++;
+      perDay[k].ids[r[2]] = 1;
+      all[r[2]] = 1;
+      if (r[3] === "Yes") newVisitors++;
+      add(pages, r[1] || "index.html");
+      add(refs, r[5] || "Direct (typed or bookmarked)");
+      add(langs, r[4] || "English");
+      add(devices, r[6] || "Computer");
+    });
+  }
+  const top = (o, n) => Object.keys(o).map(k => [k, o[k]]).sort((a, b) => b[1] - a[1]).slice(0, n);
+
+  // Orders
+  const orderDays = {};
+  keys.forEach(k => { orderDays[k] = { Catering: 0, Meat: 0, Rooms: 0 }; });
+  const byType = { Catering: 0, Meat: 0, Rooms: 0 };
+  const statuses = {};
+  let waiting = 0;
+  Object.keys(SHEET_NAMES).forEach(kind => {
+    const t = readTable_(SHEET_NAMES[kind]);
+    if (!t) return;
+    const iR = t.headers.indexOf("Received"), iS = t.headers.indexOf("Status");
+    t.rows.forEach(r => {
+      const status = String(r[iS] || "New");
+      if (status === "New" || status === "Pending") waiting++; // (rooms: Pending = waiting for staff to confirm)
+      if (!inRange(r[iR])) return;
+      const k = dayKey(r[iR]);
+      if (!orderDays[k]) return;
+      orderDays[k][kind]++;
+      byType[kind]++;
+      add(statuses, status);
+    });
+  });
+
+  return {
+    days,
+    visits: {
+      views, visitors: Object.keys(all).length, newVisitors,
+      perDay: keys.map(k => ({ day: k, views: perDay[k].views, visitors: Object.keys(perDay[k].ids).length })),
+      pages: top(pages, 10), refs: top(refs, 10), langs: top(langs, 5), devices: top(devices, 5),
+    },
+    orders: { perDay: keys.map(k => Object.assign({ day: k }, orderDays[k])), byType, statuses, waiting },
+    rooms: roomStats_(keys),
+    food: foodStats_(keys),
+  };
+}
+
+function orders_(who) {
+  const tz = Session.getScriptTimeZone();
+  const only = who && ORDER_KINDS[who.role];
+  // Room reservations have their own Rooms page
+  return Object.keys(SHEET_NAMES).filter(kind => kind !== "Rooms" && (!only || only.indexOf(kind) >= 0)).map(kind => {
+    const t = readTable_(SHEET_NAMES[kind]);
+    if (!t) return { kind, name: SHEET_NAMES[kind], headers: [], rows: [] };
+    const rows = t.rows.map((r, i) => {
+      const values = {};
+      t.headers.forEach((h, j) => {
+        const v = r[j];
+        values[h] = v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd HH:mm") : String(v);
+      });
+      return { row: i + 2, values };
+    }).reverse().slice(0, 300);
+    return { kind, name: SHEET_NAMES[kind], headers: t.headers, rows, gid: t.sheet.getSheetId() };
+  });
+}
+
+function setStatus_(data, who) {
+  const only = who && ORDER_KINDS[who.role];
+  if (only && only.indexOf(data.kind) < 0) throw new Error("NOT_ALLOWED");
+  const name = data.kind !== "Rooms" && SHEET_NAMES[data.kind];
+  const t = name && readTable_(name);
+  if (!t) throw new Error("No such sheet");
+  const col = t.headers.indexOf("Status") + 1;
+  const row = Number(data.row);
+  if (!col || !(row >= 2 && row <= t.sheet.getLastRow())) throw new Error("No such row");
+  t.sheet.getRange(row, col).setValue(safe_(String(data.status || "New").slice(0, 40)));
+}
+
+function readMenu_(publicOnly) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(MENU_SHEET);
+  let items = [];
+  if (sheet && sheet.getLastRow() > 1) {
+    items = sheet.getRange(2, 1, sheet.getLastRow() - 1, MENU_HEADERS.length).getValues().map(r => ({
+      cat: String(r[0]).trim().toLowerCase(),
+      nameEn: String(r[1]), nameAm: String(r[2]), descEn: String(r[3]), descAm: String(r[4]),
+      tag: String(r[5]).trim().toLowerCase(), photo: String(r[6]).trim(),
+      show: !(r[7] === false || /^(false|no|0)$/i.test(String(r[7]).trim())),
+      id: String(r[8] || "").trim(), price: r[9] === "" || r[9] == null ? "" : Number(r[9]) || 0,
+      order: r[10] === true || /^(true|yes|1)$/i.test(String(r[10]).trim()),
+    })).filter(it => (it.nameEn || it.nameAm) && MENU_CATEGORIES.indexOf(it.cat) >= 0);
+    if (publicOnly) items = items.filter(it => it.show);
+  }
+  let covers = {};
+  try { covers = JSON.parse(PropertiesService.getScriptProperties().getProperty("MENU_COVERS") || "{}"); } catch (err) {}
+  return { items, covers, ordering: foodSettings_(), soldOut: soldOutList_() };
+}
+
+function publicMenu_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get("menu");
+  // the clock part (open now? vegan only today?) is worked out on every request, never cached
+  const withNow = m => { m.ordering = Object.assign({}, m.ordering, foodNow_(m.ordering)); m.ordering.open = m.ordering.openNow; return m; };
+  if (hit) return withNow(JSON.parse(hit));
+  const menu = Object.assign({ ok: true }, readMenu_(true));
+  menu.items.forEach(it => { it.vegan = isVegan_(it); });
+  if (!pricesShown_().menu) { // menu prices hidden: no prices, and so no online ordering
+    menu.items.forEach(it => { it.price = ""; });
+    menu.ordering = Object.assign({}, menu.ordering, { open: false });
+  }
+  const text = JSON.stringify(menu);
+  if (text.length < 90000) cache.put("menu", text, 600);
+  return withNow(menu);
+}
+
+function saveMenu_(data) {
+  const items = Array.isArray(data.items) ? data.items.slice(0, 400) : null;
+  if (!items) throw new Error("No menu");
+  const str = (v, n) => safe_(String(v == null ? "" : v).trim().slice(0, n));
+  const rows = items
+    .filter(it => it && MENU_CATEGORIES.indexOf(it.cat) >= 0 && (it.nameEn || it.nameAm))
+    .map(it => [it.cat, str(it.nameEn, 120), str(it.nameAm, 120), str(it.descEn, 1000), str(it.descAm, 1000),
+      MENU_TAGS.indexOf(it.tag) >= 0 ? it.tag : "", str(it.photo, 500), it.show !== false,
+      /^[\w-]{2,20}$/.test(String(it.id || "")) ? String(it.id) : "d" + Utilities.getUuid().replace(/-/g, "").slice(0, 8),
+      it.price === "" || it.price == null || isNaN(Number(it.price)) ? "" : Math.max(0, Math.round(Number(it.price))), it.order === true]);
+  const covers = {};
+  MENU_CATEGORIES.forEach(c => { if (data.covers && data.covers[c]) covers[c] = String(data.covers[c]).slice(0, 500); });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = sheet_(MENU_SHEET, MENU_HEADERS);
+    sheet.getRange(1, 1, 1, MENU_HEADERS.length).setValues([MENU_HEADERS]).setFontWeight("bold");
+    if (sheet.getLastRow() > 1) sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent().removeCheckboxes();
+    if (rows.length) {
+      sheet.getRange(2, 1, rows.length, MENU_HEADERS.length).setValues(rows);
+      sheet.getRange(2, 8, rows.length, 1).insertCheckboxes();
+      sheet.getRange(2, 11, rows.length, 1).insertCheckboxes();
+    }
+    PropertiesService.getScriptProperties().setProperty("MENU_COVERS", JSON.stringify(covers));
+    CacheService.getScriptCache().remove("menu");
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Photos uploaded from the admin page are kept in a Google Drive folder, shared "anyone with the link can view"
+function upload_(data) {
+  const types = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+  if (!types[data.mime]) throw new Error("Please use a JPG, PNG or WebP photo");
+  const bytes = Utilities.base64Decode(String(data.data || ""));
+  if (bytes.length > 8 * 1024 * 1024) throw new Error("Photo is too large (8 MB max)");
+  const props = PropertiesService.getScriptProperties();
+  let folder = null;
+  try { folder = DriveApp.getFolderById(props.getProperty("IMAGE_FOLDER_ID")); } catch (err) {}
+  if (!folder) {
+    folder = DriveApp.createFolder("Selam Village website photos");
+    props.setProperty("IMAGE_FOLDER_ID", folder.getId());
+  }
+  const base = String(data.name || "photo").replace(/\.[^.]*$/, "").replace(/[^\w\- ]+/g, "").slice(0, 60) || "photo";
+  const file = folder.createFile(Utilities.newBlob(bytes, data.mime, base + "." + types[data.mime]));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return "https://lh3.googleusercontent.com/d/" + file.getId() + "=w1600";
+}
+
+/* ---------- helpers ---------- */
+function sheet_(name, headers) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(name);
+  if (sheet) return sheet;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
+      sheet.setFrozenRows(1);
+    }
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readTable_(name) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sheet || sheet.getLastRow() < 1) return null;
+  const values = sheet.getRange(1, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
+  return { sheet, headers: values[0].map(String), rows: values.slice(1) };
+}
+
+// Text typed on the website must never run as a spreadsheet formula
+function safe_(v) {
+  return typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+
+// Keeps typed text exactly as typed: phone numbers keep their leading 0, dates and numbers stay text
+function text_(v) {
+  return typeof v === "string" && v !== "" ? "'" + v : v;
+}
+
+/* ======================================================================
+ * Room reservations: rooms & prices, availability, guest details, ID document, telebirr payment and QR code
+ * Each reservation gets a code like SV-K7P3QX. The QR code the guest receives contains only that code.
+ * ID documents are kept in a PRIVATE Drive folder; only signed-in staff can open them from the admin page.
+ * ==================================================================== */
+const RES_HEADERS = ["Received", "Status", "Code", "Source", "Stay type", "Room type", "Room number", "Check in", "Check out", "Guests", "Rooms",
+  "Price", "Payment", "Paid", "Payment ref", "Hold until",
+  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Document", "Language", "Created by", "History"];
+const RES_STATUSES = ["Awaiting payment", "Pending", "Confirmed", "Checked in", "Checked out", "Cancelled"];
+const RES_EDITABLE = ["Stay type", "Room type", "Room number", "Check in", "Check out", "Guests", "Rooms", "Price", "Payment", "Paid",
+  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Language"];
+const RES_REQUIRED = ["Full name", "Phone", "Check in", "Check out", "Nationality", "ID type", "ID number"];
+// Website form labels (script.js FIELD_LABELS) → reservation columns
+const RES_FROM_WEB = { "Room": "Room type", "Name": "Full name", "Message": "Notes" };
+// Statuses that keep a room taken (Awaiting payment only until "Hold until")
+const RES_HOLDING = ["Awaiting payment", "Pending", "Confirmed", "Checked in"];
+// All rooms are the same kind; guests choose a package: the Day package (day only, no night) or the Night package (per night)
+const ROOM_TYPES = { room: "Room" };
+const STAY_DAY = "Day package", STAY_NIGHT = "Night package";
+
+/* ---------- Prices on the website: the owner can hide or show them (admin page → Settings) ---------- */
+// The prices stay saved either way; hiding only stops the website (and guest emails) from showing them.
+function pricesShown_() {
+  const p = PropertiesService.getScriptProperties();
+  return { rooms: p.getProperty("SHOW_ROOM_PRICES") !== "false", menu: p.getProperty("SHOW_MENU_PRICES") !== "false" };
+}
+function setPricesShown_(data) {
+  const key = data.which === "menu" ? "SHOW_MENU_PRICES" : "SHOW_ROOM_PRICES";
+  PropertiesService.getScriptProperties().setProperty(key, data.on ? "true" : "false");
+  CacheService.getScriptCache().remove("menu");
+  return pricesShown_();
+}
+
+/* ---------- Rooms & prices (set by the owner on the admin page: Rooms → Room settings) ---------- */
+function roomSettings_() {
+  const def = {
+    rooms: Array.from({ length: 10 }, (_, i) => ({ no: String(i + 1), type: "room", oos: false, oosFrom: "", oosTo: "", note: "" })),
+    prices: { room: { day: 0, night: 0 } },
+    dayHours: "08:00 – 18:00", checkIn: "14:00", checkOut: "11:00", holdMinutes: 30,
+  };
+  try {
+    const saved = JSON.parse(PropertiesService.getScriptProperties().getProperty("ROOM_SETTINGS") || "null");
+    if (saved) {
+      const out = Object.assign(def, saved);
+      // Settings saved when there were single and double rooms: one kind of room now
+      out.rooms = out.rooms.map(r => Object.assign({}, r, { type: "room" }));
+      const p = saved.prices || {};
+      const old = p.room || p.double || p.single || { day: 0, night: 0 };
+      out.prices = { room: { day: Number(old.day) || 0, night: Number(old.night) || 0 } };
+      return out;
+    }
+  } catch (err) {}
+  return def;
+}
+
+function saveRoomSettings_(data) {
+  const iso = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+  const num = v => Math.max(0, Math.round(Number(v) || 0));
+  const seen = {};
+  const rooms = (Array.isArray(data.rooms) ? data.rooms : []).slice(0, 100).map(r => ({
+    no: String(r.no || "").trim().slice(0, 10), type: "room",
+    oos: !!r.oos, oosFrom: iso(r.oosFrom), oosTo: iso(r.oosTo), note: String(r.note || "").slice(0, 120),
+  })).filter(r => r.no && !seen[r.no] && (seen[r.no] = 1));
+  if (!rooms.length) throw new Error("Add at least one room.");
+  const prices = {};
+  Object.keys(ROOM_TYPES).forEach(t => { const p = (data.prices || {})[t] || {}; prices[t] = { day: num(p.day), night: num(p.night) }; });
+  const settings = {
+    rooms: rooms, prices: prices,
+    dayHours: String(data.dayHours || "08:00 – 18:00").slice(0, 40),
+    checkIn: String(data.checkIn || "14:00").slice(0, 10), checkOut: String(data.checkOut || "11:00").slice(0, 10),
+    holdMinutes: Math.min(120, Math.max(10, num(data.holdMinutes) || 30)),
+  };
+  PropertiesService.getScriptProperties().setProperty("ROOM_SETTINGS", JSON.stringify(settings));
+}
+
+// One kind of room (older bookings say "Single Room" or "Double Room": they count as rooms too)
+const typeKey_ = label => "room";
+const stayOf_ = v => (/day/i.test(String(v || "")) ? STAY_DAY : STAY_NIGHT);
+const addDays_ = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const todayIso_ = () => Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+const roomList_ = v => String(v || "").split(/[,\s]+/).filter(Boolean);
+
+// The days a stay uses: overnight = check-in day up to (not including) the check-out day; day use = that one day
+function stayDays_(ci, co, stay) {
+  if (stay === STAY_DAY) return [ci];
+  const out = [];
+  for (let d = ci; d < co && out.length < 366; d = addDays_(d, 1)) out.push(d);
+  return out;
+}
+const nightsOf_ = (ci, co) => Math.max(0, Math.round((Date.parse(co) - Date.parse(ci)) / 864e5));
+
+function roomOut_(room, day) {
+  return room.oos && (!room.oosFrom || day >= room.oosFrom) && (!room.oosTo || day <= room.oosTo);
+}
+function inService_(settings, type, day) {
+  return settings.rooms.filter(r => r.type === type && !roomOut_(r, day)).length;
+}
+
+// Reservations that keep rooms taken: [{ code, type, days, rooms, numbers }]
+function holdingStays_(t) {
+  const h = name => t.headers.indexOf(name);
+  const now = Date.now();
+  const tz = Session.getScriptTimeZone();
+  const str = (r, name) => { const v = r[h(name)]; return v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd") : String(v == null ? "" : v); };
+  return t.rows.filter(r => {
+    const st = String(r[h("Status")]);
+    if (RES_HOLDING.indexOf(st) < 0) return false;
+    if (st === "Awaiting payment") { const until = r[h("Hold until")]; return until instanceof Date ? until.getTime() > now : Date.parse(until) > now; }
+    return true;
+  }).map(r => ({
+    code: str(r, "Code"), type: typeKey_(str(r, "Room type")), rooms: Math.max(1, Number(str(r, "Rooms")) || 1),
+    days: stayDays_(str(r, "Check in"), str(r, "Check out"), stayOf_(str(r, "Stay type"))), numbers: roomList_(str(r, "Room number")),
+  }));
+}
+
+// Free rooms of a type for every day of a stay (the lowest day counts)
+function freeCount_(settings, stays, type, days, excludeCode) {
+  let min = Infinity;
+  days.forEach(d => {
+    const taken = stays.filter(s => s.code !== excludeCode && s.type === type && s.days.indexOf(d) >= 0).reduce((n, s) => n + s.rooms, 0);
+    min = Math.min(min, inService_(settings, type, d) - taken);
+  });
+  return days.length ? Math.max(0, min) : 0;
+}
+
+function priceOf_(settings, type, stay, ci, co, rooms) {
+  const p = settings.prices[type] || { day: 0, night: 0 };
+  return stay === STAY_DAY ? p.day * rooms : p.night * nightsOf_(ci, co) * rooms;
+}
+
+// Public: prices and free rooms (rooms.html)
+function publicRooms_(p) {
+  const settings = roomSettings_();
+  const iso = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+  const stay = stayOf_(p.stay), ci = iso(p.ci), co = stay === STAY_DAY ? ci : iso(p.co);
+  const valid = ci && co && (stay === STAY_DAY || co > ci) && ci >= addDays_(todayIso_(), -1);
+  const stays = valid ? holdingStays_(resTable_()) : [];
+  const days = valid ? stayDays_(ci, co, stay) : [];
+  const pay = telebirrConfig_().mode;
+  const show = pricesShown_().rooms; // prices hidden: no prices, no totals and no online payment on the website
+  return {
+    ok: true, stay: stay, valid: !!valid, nights: stay === STAY_DAY ? 0 : nightsOf_(ci, co),
+    dayHours: settings.dayHours, checkIn: settings.checkIn, checkOut: settings.checkOut, payOnline: pay !== "off" && show, holdMinutes: settings.holdMinutes,
+    pricesShown: show,
+    types: Object.keys(ROOM_TYPES).map(k => ({
+      key: k, label: ROOM_TYPES[k], rooms: settings.rooms.filter(r => r.type === k).length,
+      priceDay: show ? settings.prices[k].day : 0, priceNight: show ? settings.prices[k].night : 0,
+      free: valid ? freeCount_(settings, stays, k, days, "") : null,
+      total: valid && show ? priceOf_(settings, k, stay, ci, co, 1) : null,
+    })),
+  };
+}
+
+// Staff: room numbers free for a stay (for the room number list on the admin page)
+function freeRoomNumbers_(data) {
+  const settings = roomSettings_();
+  const type = typeKey_(data.type) || data.type;
+  const stay = stayOf_(data.stay);
+  const days = stayDays_(String(data.ci || ""), String(stay === STAY_DAY ? data.ci : data.co || ""), stay);
+  const stays = holdingStays_(resTable_()).filter(s => s.code !== data.exclude);
+  return settings.rooms.filter(r => (!ROOM_TYPES[type] || r.type === type) && !days.some(d => roomOut_(r, d)) &&
+    !stays.some(s => s.numbers.indexOf(r.no) >= 0 && s.days.some(d => days.indexOf(d) >= 0))).map(r => r.no);
+}
+
+// Settings + the next 14 days of free rooms, for the admin Rooms page
+function roomInfo_() {
+  const settings = roomSettings_();
+  const stays = holdingStays_(resTable_());
+  const today = todayIso_();
+  const calendar = [];
+  for (let i = 0; i < 14; i++) {
+    const d = addDays_(today, i), row = { day: d };
+    Object.keys(ROOM_TYPES).forEach(k => {
+      row[k] = freeCount_(settings, stays, k, [d], "");
+      row[k + "Total"] = inService_(settings, k, d);
+    });
+    calendar.push(row);
+  }
+  const tb = telebirrConfig_();
+  return { settings: settings, calendar: calendar, roomTypes: ROOM_TYPES, telebirr: { mode: tb.mode, env: tb.env } };
+}
+
+/* ---------- Reservation sheet ---------- */
+function resTable_() {
+  const sheet = sheet_(SHEET_NAMES.Rooms, RES_HEADERS);
+  // Columns added in later versions go at the end of an older sheet
+  const have = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0].map(String);
+  const missing = RES_HEADERS.filter(h => have.indexOf(h) < 0);
+  if (missing.length) sheet.getRange(1, have.filter(String).length + 1, 1, missing.length).setValues([missing]).setFontWeight("bold");
+  const t = readTable_(SHEET_NAMES.Rooms);
+  return { sheet: sheet, headers: t.headers, rows: t.rows };
+}
+
+function resObj_(headers, row, rowNum) {
+  const tz = Session.getScriptTimeZone();
+  const o = { _row: rowNum };
+  headers.forEach((h, j) => {
+    const v = row[j];
+    // (a row just written still has the leading ' that keeps text as text: drop it)
+    o[h] = v instanceof Date ? Utilities.formatDate(v, tz, h === "Received" || h === "Hold until" ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd") : String(v == null ? "" : v).replace(/^'/, "");
+  });
+  o.hasDoc = !!o.Document;
+  delete o.Document;
+  return o;
+}
+
+function findRes_(t, code) {
+  const iC = t.headers.indexOf("Code");
+  for (let i = 0; i < t.rows.length; i++) if (String(t.rows[i][iC]) === String(code)) return i;
+  throw new Error("No reservation with the code " + code);
+}
+
+function newCode_(t, prefix) {
+  const A = "ACDEFGHJKMNPQRTUVWXY34679";
+  const iC = t.headers.indexOf("Code");
+  const used = {};
+  t.rows.forEach(r => { used[r[iC]] = 1; });
+  let c;
+  do { c = prefix || "SV-"; for (let i = 0; i < 6; i++) c += A.charAt(Math.floor(Math.random() * A.length)); } while (used[c]);
+  return c;
+}
+
+function stamp_(who, what) {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm") + "  " + what + " (" + who + ")";
+}
+
+function checkResFields_(f) {
+  f["Stay type"] = stayOf_(f["Stay type"]);
+  if (f["Stay type"] === STAY_DAY) f["Check out"] = f["Check in"]; // day use: one day, no night
+  const missing = RES_REQUIRED.filter(k => !String(f[k] || "").trim());
+  if (missing.length) throw new Error("Missing: " + missing.join(", "));
+  f["Stay type"] = stayOf_(f["Stay type"]);
+  const ci = String(f["Check in"]).slice(0, 10);
+  const co = f["Stay type"] === STAY_DAY ? ci : String(f["Check out"]).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ci) || !/^\d{4}-\d{2}-\d{2}$/.test(co)) throw new Error("Check-in and check-out must be dates.");
+  if (f["Stay type"] === STAY_NIGHT && co <= ci) throw new Error("Check-out must be after check-in.");
+  f["Check in"] = ci; f["Check out"] = co;
+  f.Rooms = String(Math.max(1, Math.round(Number(f.Rooms) || 1)));
+  f.Guests = String(Math.max(1, Math.round(Number(f.Guests) || 1)));
+}
+
+// Writes one reservation row; values for columns not given stay empty
+function resRow_(t, values) {
+  return t.headers.map(h => {
+    const v = values[h];
+    if (v === undefined || v === null) return "";
+    return v instanceof Date || typeof v === "number" || h === "Document" || h === "History" ? v : text_(String(v));
+  });
+}
+
+function appendHistory_(t, i, line) {
+  const hc = t.headers.indexOf("History");
+  const old = String(t.rows[i][hc] || "");
+  const next = (old ? old + "\n" : "") + line;
+  t.rows[i][hc] = next;
+  t.sheet.getRange(i + 2, hc + 1).setValue(next);
+}
+
+function setCells_(t, i, values) {
+  Object.keys(values).forEach(h => {
+    const c = t.headers.indexOf(h);
+    if (c < 0) return;
+    const v = values[h];
+    const out = v instanceof Date || typeof v === "number" ? v : text_(String(v));
+    t.rows[i][c] = v;
+    t.sheet.getRange(i + 2, c + 1).setValue(out);
+  });
+}
+
+/* ---------- ID documents ---------- */
+// Saves an uploaded ID document (photo or PDF) in the private folder and returns its Drive id
+function saveDoc_(doc, code, fullName) {
+  const types = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" };
+  if (!doc || !doc.data || !types[doc.mime]) throw new Error("DOC_REQUIRED");
+  const bytes = Utilities.base64Decode(String(doc.data));
+  if (bytes.length > 6 * 1024 * 1024) throw new Error("DOC_TOO_LARGE");
+  const props = PropertiesService.getScriptProperties();
+  let folder = null;
+  try { folder = DriveApp.getFolderById(props.getProperty("DOC_FOLDER_ID")); } catch (err) {}
+  if (!folder) {
+    folder = DriveApp.createFolder("Selam Village guest ID documents (private)");
+    props.setProperty("DOC_FOLDER_ID", folder.getId());
+  }
+  const name = (code + " " + String(fullName || "")).replace(/[^\w\- ]+/g, "").trim().slice(0, 80) + "." + types[doc.mime];
+  return folder.createFile(Utilities.newBlob(bytes, doc.mime, name)).getId();
+}
+
+function getDoc_(data) {
+  const t = resTable_();
+  const row = t.rows[findRes_(t, data.code)];
+  const id = row[t.headers.indexOf("Document")];
+  if (!id) throw new Error("This reservation has no document.");
+  const file = DriveApp.getFileById(String(id));
+  const blob = file.getBlob();
+  return { mime: blob.getContentType(), name: file.getName(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/* ---------- Booking from the website (rooms.html) ---------- */
+// Pay now with telebirr → "Awaiting payment" (room held), confirmed when telebirr says it is paid.
+// Pay at the hotel → "Pending" until staff confirm it.
+function webReservation_(data) {
+  if (data.website) return json_({ ok: true }); // spam trap
+  const fields = Array.isArray(data.fields) ? data.fields : [];
+  const settings = roomSettings_();
+  const tb = telebirrConfig_();
+  let res, payOnline = false, holdMinutes = settings.holdMinutes;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const f = {};
+    fields.forEach(([label, value]) => {
+      const col = RES_FROM_WEB[label] || label;
+      if (RES_EDITABLE.indexOf(col) >= 0 && value !== "-") f[col] = String(value).slice(0, 1000);
+    });
+    f.Language = data.lang === "am" ? "Amharic" : "English";
+    checkResFields_(f);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.Email || "")) throw new Error("A valid email is required.");
+    if (f["Check in"] < addDays_(todayIso_(), -1)) throw new Error("PAST_DATE");
+    const type = typeKey_(f["Room type"]);
+    if (!type) throw new Error("Please choose a room type.");
+    f["Room type"] = ROOM_TYPES[type];
+    const t = resTable_();
+    const days = stayDays_(f["Check in"], f["Check out"], f["Stay type"]);
+    if (freeCount_(settings, holdingStays_(t), type, days, "") < Number(f.Rooms)) throw new Error("NO_ROOMS");
+    const price = priceOf_(settings, type, f["Stay type"], f["Check in"], f["Check out"], Number(f.Rooms));
+    payOnline = data.payment === "telebirr" && tb.mode !== "off" && price > 0 && pricesShown_().rooms;
+    const code = newCode_(t);
+    const docId = saveDoc_(data.doc, code, f["Full name"]);
+    const values = Object.assign({}, f, {
+      Received: new Date(), Code: code, Source: "Website", Price: price || "", Paid: "",
+      Status: payOnline ? "Awaiting payment" : "Pending", Payment: payOnline ? "telebirr" : "At the hotel",
+      "Payment ref": payOnline ? code.replace(/-/g, "") + Date.now().toString(36).toUpperCase() : "",
+      "Hold until": payOnline ? new Date(Date.now() + holdMinutes * 60000) : "",
+      Document: docId, "Created by": "Website",
+      History: stamp_("guest", "Booked on the website" + (payOnline ? ", paying with telebirr" : ", paying at the hotel")),
+    });
+    const row = resRow_(t, values);
+    t.sheet.appendRow(row);
+    res = resObj_(t.headers, row, t.sheet.getLastRow());
+  } catch (err) {
+    return json_({ ok: false, error: err.message || String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+
+  if (payOnline) {
+    // Send the guest to telebirr's payment page
+    const site = String(data.site || "").replace(/[?#].*$/, "").replace(/[^/]*$/, "");
+    const back = site + "booking.html?code=" + encodeURIComponent(res.Code);
+    try {
+      const notify = ScriptApp.getService().getUrl() + "?action=telebirrNotify";
+      const url = tbCreateCheckout_(tb, res["Payment ref"], "Selam Village room " + res.Code, Number(res.Price).toFixed(2), notify, back, holdMinutes);
+      return json_({ ok: true, code: res.Code, payUrl: url });
+    } catch (err) {
+      // telebirr is not answering: keep the booking as a normal request, to be paid at the hotel
+      console.error(err);
+      const t = resTable_();
+      const i = findRes_(t, res.Code);
+      setCells_(t, i, { Status: "Pending", Payment: "At the hotel", "Hold until": "" });
+      appendHistory_(t, i, stamp_("system", "telebirr did not answer (" + String(err.message || err).slice(0, 120) + "); changed to pay at the hotel"));
+      res = resObj_(t.headers, t.rows[i], i + 2);
+      notifyNewBooking_(res, false);
+      if (SEND_CONFIRMATION) try { sendConfirmation_(data, fields, res.Email, NOTIFY_EMAIL || Session.getEffectiveUser().getEmail()); } catch (e2) { console.error(e2); }
+      return json_({ ok: true, code: res.Code, payError: true });
+    }
+  }
+  notifyNewBooking_(res, false);
+  if (SEND_CONFIRMATION) try { sendConfirmation_(data, fields, res.Email, NOTIFY_EMAIL || Session.getEffectiveUser().getEmail()); } catch (err) { console.error(err); }
+  return json_({ ok: true, code: res.Code });
+}
+
+// Email to the owner about a new website booking
+function notifyNewBooking_(res, paid) {
+  try {
+    MailApp.sendEmail({
+      to: NOTIFY_EMAIL || Session.getEffectiveUser().getEmail(), name: "Selam Village website", replyTo: res.Email,
+      subject: (paid ? "PAID room booking: " : "New room booking: ") + res["Full name"] + " | " + res["Check in"] +
+        (stayOf_(res["Stay type"]) === STAY_DAY ? " (day package)" : " → " + res["Check out"]) + " (" + res.Code + ")",
+      body: (paid
+        ? "A room was booked and paid with telebirr on the website. It is confirmed and the guest has been emailed their QR code.\n\n"
+        : "A new room booking request was sent from the website. It is marked Pending: open the admin page, Rooms, to confirm it and send the guest's QR code.\n\n") +
+        RES_EDITABLE.filter(h => res[h]).map(h => h + ": " + res[h]).join("\n") + "\nCode: " + res.Code + "\nID document: on the admin page",
+    });
+  } catch (err) { console.error(err); }
+}
+
+/* ---------- Payment status (booking.html) and the telebirr callback ---------- */
+function bookingStatus_(code) {
+  try {
+    let t = resTable_();
+    let i = findRes_(t, code);
+    let res = resObj_(t.headers, t.rows[i], i + 2);
+    if (res.Status === "Awaiting payment") {
+      settlePayment_(res.Code);
+      t = resTable_();
+      i = findRes_(t, code);
+      res = resObj_(t.headers, t.rows[i], i + 2);
+    }
+    const s = roomSettings_();
+    return {
+      ok: true, code: res.Code, status: res.Status, name: String(res["Full name"]).split(" ")[0], stay: stayOf_(res["Stay type"]),
+      roomType: res["Room type"], checkIn: res["Check in"], checkOut: res["Check out"], rooms: res.Rooms, guests: res.Guests,
+      price: pricesShown_().rooms || Number(res.Paid) > 0 ? res.Price : "", paid: res.Paid, payment: res.Payment, holdUntil: res["Hold until"], email: res.Email.replace(/^(.).*(@.*)$/, "$1…$2"),
+      dayHours: s.dayHours, checkInTime: s.checkIn, checkOutTime: s.checkOut,
+    };
+  } catch (err) {
+    return { ok: false, error: "NOT_FOUND" };
+  }
+}
+
+// Checks an "Awaiting payment" booking with telebirr and confirms or cancels it. Safe to call many times.
+function settlePayment_(code) {
+  const tb = telebirrConfig_();
+  let q = null;
+  const t0 = resTable_();
+  const i0 = findRes_(t0, code);
+  const r0 = resObj_(t0.headers, t0.rows[i0], 0);
+  if (r0.Status !== "Awaiting payment") return;
+  if (!q && tb.ready && r0["Payment ref"]) { // (also after online payment was switched off: a payment already started still counts)
+    try { q = tbQueryOrder_(tb, r0["Payment ref"]); } catch (err) { console.error(err); return; } // ask again next time
+  }
+  const hold = t0.rows[i0][t0.headers.indexOf("Hold until")];
+  const holdMs = hold instanceof Date ? hold.getTime() : Date.parse(hold);
+  const expired = holdMs > 0 && holdMs < Date.now() - 5 * 60000; // 5 minutes' grace after the hold ends
+  if (!q && expired) q = { paid: false, failed: false, status: "" };
+  if (!q || (!q.paid && !q.failed && !expired)) return;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let res, confirmed = false;
+  try {
+    const t = resTable_();
+    const i = findRes_(t, code);
+    res = resObj_(t.headers, t.rows[i], i + 2);
+    if (res.Status !== "Awaiting payment") return; // already settled by another call
+    if (q.paid) {
+      const amount = Number(q.amount || res.Price);
+      const short = amount + 0.01 < Number(res.Price);
+      setCells_(t, i, { Status: short ? "Pending" : "Confirmed", Paid: amount, "Hold until": "" });
+      appendHistory_(t, i, stamp_("telebirr", "Paid " + amount + " ETB" + (q.transId ? " (transaction " + q.transId + ")" : "") +
+        (short ? ". LESS than the price of " + res.Price + " ETB: check before confirming" : ". Confirmed")));
+      confirmed = !short;
+    } else {
+      setCells_(t, i, { Status: "Cancelled", "Hold until": "" });
+      appendHistory_(t, i, stamp_("telebirr", q.failed ? "Payment failed or cancelled (" + q.status + ")" : "Not paid in time"));
+    }
+    res = resObj_(t.headers, t.rows[i], i + 2);
+  } finally {
+    lock.releaseLock();
+  }
+  if (q.paid) {
+    notifyNewBooking_(res, confirmed);
+    if (confirmed) try { sendQr_({ code: res.Code }, { name: "system" }, res); } catch (err) { console.error(err); }
+  }
+}
+
+// telebirr calls this when a payment finishes. The message itself is not trusted: we ask telebirr (queryOrder).
+function telebirrNotify_(data) {
+  try {
+    const ref = String((data && (data.merch_order_id || (data.biz_content && data.biz_content.merch_order_id))) || "");
+    if (ref) {
+      const t = resTable_();
+      const iRef = t.headers.indexOf("Payment ref"), iC = t.headers.indexOf("Code");
+      const row = t.rows.filter(r => String(r[iRef]) === ref)[0];
+      if (row) settlePayment_(String(row[iC]));
+      else {
+        const f = foodTable_();
+        const fr = f.rows.filter(r => String(r[f.headers.indexOf("Payment ref")]) === ref)[0];
+        if (fr) settleFoodPayment_(String(fr[f.headers.indexOf("Code")]));
+      }
+    }
+  } catch (err) { console.error(err); }
+  return json_({ code: "0", msg: "success" });
+}
+
+
+/* ---------- Staff: list, create, edit, status ---------- */
+function listRes_() {
+  const t = resTable_();
+  return t.rows.map((r, i) => resObj_(t.headers, r, i + 2)).reverse().slice(0, 3000);
+}
+
+// New reservation made by staff (Confirmed straight away), or changes to an existing one
+function saveRes_(data, who) {
+  const input = data.fields || {};
+  const settings = roomSettings_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = resTable_();
+    const isNew = !data.code;
+    const i = isNew ? -1 : findRes_(t, data.code);
+    const f = {};
+    if (!isNew) t.headers.forEach((h, j) => { const v = t.rows[i][j]; f[h] = v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd") : String(v); });
+    const changed = [];
+    RES_EDITABLE.forEach(k => {
+      if (input[k] == null) return;
+      const v = String(input[k]).trim().slice(0, 1000);
+      if (v !== (f[k] || "")) { f[k] = v; changed.push(k); }
+    });
+    checkResFields_(f);
+    const type = typeKey_(f["Room type"]);
+    if (type) f["Room type"] = ROOM_TYPES[type];
+    // Enough free rooms? (staff can still go ahead after a warning)
+    if (type && !data.force && (isNew || changed.some(k => ["Stay type", "Room type", "Check in", "Check out", "Rooms"].indexOf(k) >= 0))) {
+      const free = freeCount_(settings, holdingStays_(t), type, stayDays_(f["Check in"], f["Check out"], f["Stay type"]), isNew ? "" : data.code);
+      if (free < Number(f.Rooms)) throw new Error("NO_ROOMS:" + free);
+    }
+    if (!f.Price && type) f.Price = String(priceOf_(settings, type, f["Stay type"], f["Check in"], f["Check out"], Number(f.Rooms)));
+
+    if (isNew) {
+      const code = newCode_(t);
+      const docId = saveDoc_(data.doc, code, f["Full name"]);
+      const values = Object.assign({}, f, {
+        Received: new Date(), Status: "Confirmed", Code: code, Source: "Reception", Document: docId,
+        Language: f.Language || "English", Payment: f.Payment || "At the hotel", "Created by": who.name,
+        History: stamp_(who.name, "Created and confirmed"),
+      });
+      const row = resRow_(t, values);
+      t.sheet.appendRow(row);
+      return resObj_(t.headers, row, t.sheet.getLastRow());
+    }
+    if (data.doc) { f.Document = saveDoc_(data.doc, data.code, f["Full name"]); changed.push("ID document"); }
+    if (!changed.length) return resObj_(t.headers, t.rows[i], i + 2);
+    const values = {};
+    RES_EDITABLE.forEach(k => { values[k] = f[k] || ""; });
+    if (data.doc) values.Document = f.Document;
+    setCells_(t, i, values);
+    appendHistory_(t, i, stamp_(who.name, "Changed " + changed.join(", ")));
+    return resObj_(t.headers, t.rows[i], i + 2);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Confirm / check in / check out / cancel. Confirming emails the guest their QR code.
+function setResStatus_(data, who) {
+  const status = String(data.status || "");
+  if (RES_STATUSES.indexOf(status) < 0 || status === "Awaiting payment") throw new Error("Unknown status");
+  let res;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = resTable_();
+    const i = findRes_(t, data.code);
+    const current = String(t.rows[i][t.headers.indexOf("Status")]);
+    // Once a booking is confirmed (or the guest is in), only the owner can cancel it
+    if (status === "Cancelled" && ["Confirmed", "Checked in", "Checked out"].indexOf(current) >= 0 && who.role !== "owner") throw new Error("OWNER_CANCEL");
+    const values = { Status: status, "Hold until": "" };
+    if (data.roomNumber != null) values["Room number"] = String(data.roomNumber).trim().slice(0, 40);
+    if (data.paid != null && data.paid !== "") values.Paid = Number(data.paid) || 0;
+    setCells_(t, i, values);
+    appendHistory_(t, i, stamp_(who.name, status + (data.roomNumber ? ", room " + data.roomNumber : "") + (values.Paid ? ", paid " + values.Paid + " ETB" : "")));
+    res = resObj_(t.headers, t.rows[i], i + 2);
+  } finally {
+    lock.releaseLock();
+  }
+  let emailed = false;
+  if (status === "Confirmed") emailed = sendQr_({ code: res.Code, qr: data.qr }, who, res);
+  return { reservation: res, emailed: emailed };
+}
+
+// QR code image of a booking code (GIF, drawn with QRCode.gs)
+function qrBlob_(code) {
+  const q = qrcode(0, "M");
+  q.addData(code);
+  q.make();
+  return Utilities.newBlob(Utilities.base64Decode(q.createDataURL(8, 32).split(",")[1]), "image/gif", code + ".gif");
+}
+
+// Emails the guest their QR code
+function sendQr_(data, who, res) {
+  if (!res) { const t = resTable_(); const i = findRes_(t, data.code); res = resObj_(t.headers, t.rows[i], i + 2); }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(res.Email || "")) return false;
+  const am = res.Language === "Amharic";
+  const day = stayOf_(res["Stay type"]) === STAY_DAY;
+  const s = roomSettings_();
+  const qr = data.qr ? Utilities.newBlob(Utilities.base64Decode(String(data.qr)), "image/png", res.Code + ".png") : qrBlob_(res.Code);
+  const esc = v => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const money = v => (v !== "" && v != null ? Number(v).toLocaleString("en-US") + " ETB" : "");
+  const showPrice = pricesShown_().rooms || Number(res.Paid) > 0;
+  const T = am ? {
+    subject: "ሰላም ቪሌጅ፤ ክፍልዎ ተረጋግጧል (" + res.Code + ")",
+    hello: "ጤና ይስጥልኝ " + res["Full name"] + "፣",
+    intro: "ክፍልዎ ተረጋግጧል። ሲደርሱ ይህንን QR ኮድ ለእንግዳ መቀበያ ያሳዩ (በስልክዎ ወይም በታተመ ወረቀት)።",
+    rows: [["የማስያዣ ኮድ", res.Code], ["ጥቅል", day ? "የቀን ጥቅል (" + s.dayHours + ")" : "የአዳር ጥቅል"],
+      [day ? "ቀን" : "መግቢያ", res["Check in"] + (day ? "" : " · " + s.checkIn)], [day ? "" : "መውጫ", day ? "" : res["Check out"] + " · " + s.checkOut],
+      ["ክፍል", res["Room number"] ? "ቁ. " + res["Room number"] : ""], ["እንግዶች", res.Guests],
+      ["ዋጋ", showPrice ? money(res.Price) : ""], ["የተከፈለ", money(res.Paid) + (res.Paid && res.Payment === "telebirr" ? " (ቴሌብር)" : "")]],
+    contact: "ለማንኛውም ጥያቄ ይደውሉልን፤ " + BUSINESS_PHONE, bye: "ከሰላምታ ጋር፣ ሰላም ቪሌጅ",
+  } : {
+    subject: "Selam Village: your room is confirmed (" + res.Code + ")",
+    hello: "Dear " + res["Full name"] + ",",
+    intro: "Your room is confirmed. Please show this QR code at reception when you arrive (on your phone or printed).",
+    rows: [["Booking code", res.Code], ["Package", day ? "Day package (" + s.dayHours + ")" : "Night package"],
+      [day ? "Date" : "Check in", res["Check in"] + (day ? "" : " · from " + s.checkIn)], [day ? "" : "Check out", day ? "" : res["Check out"] + " · by " + s.checkOut],
+      ["Room", res["Room number"] ? "No. " + res["Room number"] : ""], ["Guests", res.Guests],
+      ["Price", showPrice ? money(res.Price) : ""], ["Paid", money(res.Paid) + (res.Paid && res.Payment === "telebirr" ? " (telebirr)" : "")]],
+    contact: "Questions? Call us on " + BUSINESS_PHONE, bye: "Warm regards, Selam Village",
+  };
+  const shownRows = T.rows.filter(r => r[0] && r[1] && String(r[1]).trim());
+  const rows = shownRows.map(([k, v]) => '<tr><td style="padding:6px 12px 6px 0;color:#666">' + esc(k) + '</td><td style="padding:6px 0"><b>' + esc(v) + "</b></td></tr>").join("");
+  const html = '<div style="font-family:Arial,\'Noto Sans Ethiopic\',sans-serif;max-width:560px;margin:0 auto;color:#1b1b1b">' +
+    '<div style="background:#8a0303;color:#fff;padding:20px 24px;font-size:20px;font-weight:bold">' + (am ? "ሰላም ቪሌጅ" : "Selam Village") + "</div>" +
+    '<div style="padding:24px;border:1px solid #e5e5e5;border-top:0"><p>' + esc(T.hello) + "</p><p>" + esc(T.intro) + "</p>" +
+    '<p style="text-align:center"><img src="cid:qr" width="240" height="240" alt="' + esc(res.Code) + '"><br><b style="font-size:20px;letter-spacing:2px">' + esc(res.Code) + "</b></p>" +
+    '<table style="border-collapse:collapse;font-size:14px">' + rows + "</table>" +
+    "<p>" + esc(T.contact) + "</p><p>" + esc(T.bye) + "</p></div></div>";
+  MailApp.sendEmail({
+    to: res.Email, subject: T.subject, htmlBody: html,
+    body: [T.hello, "", T.intro, ""].concat(shownRows.map(r => r[0] + ": " + r[1])).concat(["", T.contact, T.bye]).join("\n"),
+    inlineImages: { qr: qr }, attachments: [qr], name: am ? "ሰላም ቪሌጅ" : "Selam Village",
+    replyTo: NOTIFY_EMAIL || Session.getEffectiveUser().getEmail(),
+  });
+  const t = resTable_();
+  appendHistory_(t, findRes_(t, res.Code), stamp_(who.name, "QR code emailed to " + res.Email));
+  return true;
+}
+
+/* ---------- Room analytics (owner Overview) ---------- */
+function roomStats_(keys) {
+  const settings = roomSettings_();
+  const t = resTable_();
+  const all = t.rows.map((r, i) => resObj_(t.headers, r, i + 2));
+  const first = keys[0], last = keys[keys.length - 1];
+  const sold = ["Confirmed", "Checked in", "Checked out"];
+  const perDay = keys.map(d => ({ day: d, inService: settings.rooms.filter(r => !roomOut_(r, d)).length, occupied: 0, value: 0 }));
+  const idx = {};
+  keys.forEach((d, i) => { idx[d] = i; });
+  const add = (o, k, n) => { o[k] = (o[k] || 0) + (n || 1); };
+  const byStay = {}, byType = {}, byPayment = {}, bySource = {};
+  let bookings = 0, roomNights = 0, dayUses = 0, value = 0, paid = 0, paidOnline = 0, cancelled = 0, nights = 0, overnight = 0;
+  all.forEach(r => {
+    const received = String(r.Received).slice(0, 10);
+    const inPeriod = received >= first && received <= last;
+    if (inPeriod && r.Status === "Cancelled") cancelled++;
+    if (sold.indexOf(r.Status) >= 0) {
+      const rooms = Math.max(1, Number(r.Rooms) || 1);
+      stayDays_(r["Check in"], r["Check out"], stayOf_(r["Stay type"])).forEach(d => { if (idx[d] != null) perDay[idx[d]].occupied += rooms; });
+      if (inPeriod) {
+        bookings++;
+        const price = Number(r.Price) || 0, pd = Number(r.Paid) || 0;
+        value += price; paid += pd;
+        if (r.Payment === "telebirr") paidOnline += pd;
+        if (idx[received] != null) perDay[idx[received]].value += price;
+        const stay = stayOf_(r["Stay type"]);
+        add(byStay, stay);
+        add(byType, r["Room type"] || "Not set");
+        add(byPayment, r.Payment || "At the hotel");
+        add(bySource, r.Source || "Website");
+        if (stay === STAY_DAY) dayUses += rooms; else { const n = nightsOf_(r["Check in"], r["Check out"]); roomNights += n * rooms; nights += n; overnight++; }
+      }
+    }
+  });
+  const capacity = perDay.reduce((n, d) => n + d.inService, 0);
+  const occupied = perDay.reduce((n, d) => n + Math.min(d.occupied, d.inService), 0);
+  const today = todayIso_();
+  const pairs = o => Object.keys(o).map(k => [k, o[k]]).sort((a, b) => b[1] - a[1]);
+  return {
+    totalRooms: settings.rooms.length, outOfService: settings.rooms.filter(r => roomOut_(r, today)).length,
+    occupancy: capacity ? Math.round((occupied / capacity) * 1000) / 10 : 0,
+    bookings, roomNights, dayUses, value, paid, paidOnline, cancelled, avgNights: overnight ? Math.round((nights / overnight) * 10) / 10 : 0,
+    perDay: perDay.map(d => ({ day: d.day, inService: d.inService, occupied: Math.min(d.occupied, d.inService),
+      pct: d.inService ? Math.round((Math.min(d.occupied, d.inService) / d.inService) * 1000) / 10 : 0, value: d.value })),
+    byStay: pairs(byStay), byType: pairs(byType), byPayment: pairs(byPayment), bySource: pairs(bySource),
+  };
+}
+
+/* ======================================================================
+ * Translation (admin page): Amharic ⇄ English with Google Translate (LanguageApp, free in Apps Script)
+ * ==================================================================== */
+function translate_(data) {
+  const target = data.target === "am" ? "am" : "en";
+  const cache = CacheService.getScriptCache();
+  return (Array.isArray(data.texts) ? data.texts : []).slice(0, 60).map(v => {
+    const s = String(v == null ? "" : v);
+    if (!s.trim() || /^[\d\s+\-.,:/()@]*$/.test(s)) return s; // nothing to translate (numbers, dates, phones)
+    const key = "tr:" + target + ":" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8));
+    const hit = cache.get(key);
+    if (hit != null) return hit;
+    let out = s;
+    try { out = LanguageApp.translate(s.slice(0, 4000), "", target); } catch (err) { console.error(err); }
+    try { cache.put(key, out, 21600); } catch (err) {}
+    return out;
+  });
+}
+
+/* ======================================================================
+ * Online food orders (menu.html → kitchen screen on the admin page)
+ * Prices always come from the Menu sheet, never from the visitor's browser.
+ * ==================================================================== */
+const FOOD_SHEET = "Food orders";
+const FOOD_HEADERS = ["Received", "Status", "Code", "Type", "Name", "Phone", "Address", "Table", "Items", "Items data",
+  "Subtotal", "Delivery fee", "Total", "Payment", "Paid", "Payment ref", "Hold until", "Notes", "Language", "Handled by", "History"];
+const FOOD_STATUSES = ["Awaiting payment", "New", "Preparing", "Ready", "Out for delivery", "Completed", "Rejected", "Cancelled"];
+const FOOD_TYPES = { pickup: "Pickup", delivery: "Delivery", dinein: "Dine-in" };
+
+function foodSettings_() {
+  const def = { open: false, pickup: true, delivery: false, dineIn: false, deliveryFee: 0, minOrder: 0, prepMinutes: 30,
+    deliveryArea: "", hours: "", cash: true, from: "", until: "21:00", veganDays: [3, 5], veganDates: [] };
+  try {
+    const saved = JSON.parse(PropertiesService.getScriptProperties().getProperty("FOOD_SETTINGS") || "null");
+    if (saved) return Object.assign(def, saved, { payOnline: telebirrConfig_().mode !== "off" });
+  } catch (err) {}
+  return Object.assign(def, { payOnline: telebirrConfig_().mode !== "off" });
+}
+
+// "9:00" / "21:00" → "09:00" / "21:00"; anything else → "" (no limit)
+function hhmm_(v) {
+  const m = String(v || "").trim().match(/^(\d{1,2}):(\d{2})$/);
+  return m && +m[1] < 24 && +m[2] < 60 ? ("0" + m[1]).slice(-2) + ":" + m[2] : "";
+}
+const isVegan_ = it => it.cat === "vegan" || it.tag === "vegan";
+
+// What online ordering looks like right now, in the hotel's time zone:
+// open until the last-order time, and on fasting days (e.g. Wednesday and Friday, plus special dates) vegan dishes only
+function foodNow_(s) {
+  s = s || foodSettings_();
+  const tz = Session.getScriptTimeZone(), now = new Date();
+  const hm = Utilities.formatDate(now, tz, "HH:mm"), iso = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+  const dow = Number(Utilities.formatDate(now, tz, "u")); // 1 = Monday … 7 = Sunday
+  const special = (s.veganDates || []).filter(d => d.date === iso)[0];
+  const inHours = (!s.from || hm >= s.from) && (!s.until || hm < s.until);
+  return {
+    openNow: !!s.open && inHours, inHours: inHours, from: s.from || "", until: s.until || "",
+    veganOnly: !!special || (s.veganDays || []).indexOf(dow) >= 0, veganDay: special ? (special.name || "special") : (s.veganDays || []).indexOf(dow) >= 0 ? "weekday" : "",
+  };
+}
+
+function saveFoodSettings_(data) {
+  const num = v => Math.max(0, Math.round(Number(v) || 0));
+  const s = {
+    open: !!data.open, pickup: !!data.pickup, delivery: !!data.delivery, dineIn: !!data.dineIn,
+    deliveryFee: num(data.deliveryFee), minOrder: num(data.minOrder), prepMinutes: Math.min(240, Math.max(5, num(data.prepMinutes) || 30)),
+    deliveryArea: String(data.deliveryArea || "").slice(0, 200), hours: String(data.hours || "").slice(0, 80), cash: data.cash !== false,
+    from: hhmm_(data.from), until: hhmm_(data.until),
+    veganDays: (Array.isArray(data.veganDays) ? data.veganDays : []).map(Number).filter(d => d >= 1 && d <= 7),
+    veganDates: (Array.isArray(data.veganDates) ? data.veganDates : [])
+      .filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date)).slice(0, 100)
+      .map(d => ({ date: d.date, name: String(d.name || "").trim().slice(0, 60) })),
+  };
+  if (!s.pickup && !s.delivery && !s.dineIn) throw new Error("Choose at least one: pickup, delivery or dine-in.");
+  PropertiesService.getScriptProperties().setProperty("FOOD_SETTINGS", JSON.stringify(s));
+  CacheService.getScriptCache().remove("menu");
+}
+
+function soldOutList_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("SOLD_OUT") || "[]"); } catch (err) { return []; }
+}
+function setSoldOut_(data) {
+  const list = soldOutList_().filter(id => id !== data.id);
+  if (data.soldOut) list.push(String(data.id).slice(0, 20));
+  PropertiesService.getScriptProperties().setProperty("SOLD_OUT", JSON.stringify(list.slice(0, 400)));
+  CacheService.getScriptCache().remove("menu");
+}
+
+function foodTable_() {
+  sheet_(FOOD_SHEET, FOOD_HEADERS);
+  const t = readTable_(FOOD_SHEET);
+  return { sheet: t.sheet, headers: t.headers, rows: t.rows };
+}
+
+function foodObj_(t, i) {
+  const o = resObj_(t.headers, t.rows[i], i + 2);
+  delete o.hasDoc;
+  try { o.items = JSON.parse(o["Items data"] || "[]"); } catch (err) { o.items = []; }
+  delete o["Items data"];
+  return o;
+}
+
+// Order from menu.html
+function webFoodOrder_(data) {
+  const o = data.order || {};
+  if (o.website) return { ok: true }; // spam trap
+  const s = foodSettings_();
+  if (!s.open || !pricesShown_().menu) return { ok: false, error: "CLOSED" };
+  const now = foodNow_(s);
+  if (!now.inHours) return { ok: false, error: "HOURS:" + (now.until || "") };
+  const type = FOOD_TYPES[o.type] ? o.type : "";
+  if (!type || (type === "pickup" && !s.pickup) || (type === "delivery" && !s.delivery) || (type === "dinein" && !s.dineIn)) return { ok: false, error: "BAD_TYPE" };
+  const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const name = clip(o.name, 80), phone = clip(o.phone, 30);
+  if (!name || !/\d{6,}/.test(phone.replace(/\D/g, ""))) return { ok: false, error: "DETAILS" };
+  if (type === "delivery" && !clip(o.address, 300)) return { ok: false, error: "ADDRESS" };
+  if (type === "dinein" && !clip(o.table, 20)) return { ok: false, error: "TABLE" };
+
+  // Items, with prices from the Menu sheet
+  const menu = readMenu_(true);
+  const sold = soldOutList_();
+  const lines = [];
+  (Array.isArray(o.items) ? o.items : []).slice(0, 40).forEach(x => {
+    const it = menu.items.filter(m => m.id === String(x.id))[0];
+    const qty = Math.min(50, Math.max(0, Math.round(Number(x.qty) || 0)));
+    if (!it || !qty) return;
+    if (!it.order || it.price === "" || sold.indexOf(it.id) >= 0) throw new Error("UNAVAILABLE:" + (it.nameEn || it.nameAm));
+    if (now.veganOnly && !isVegan_(it)) throw new Error("VEGAN_ONLY:" + (it.nameEn || it.nameAm));
+    lines.push({ id: it.id, en: it.nameEn, am: it.nameAm, qty: qty, price: it.price, sum: qty * it.price });
+  });
+  if (!lines.length) return { ok: false, error: "EMPTY" };
+  const subtotal = lines.reduce((n, l) => n + l.sum, 0);
+  if (subtotal < s.minOrder) return { ok: false, error: "MIN_ORDER:" + s.minOrder };
+  const fee = type === "delivery" ? s.deliveryFee : 0;
+  const total = subtotal + fee;
+  const payOnline = o.payment === "telebirr" && s.payOnline && total > 0;
+  if (!payOnline && !s.cash) return { ok: false, error: "PAY_ONLINE_ONLY" };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let order;
+  try {
+    const t = foodTable_();
+    const code = newCode_(t, "FO-");
+    const tb = telebirrConfig_();
+    const values = {
+      Received: new Date(), Status: payOnline ? "Awaiting payment" : "New", Code: code, Type: FOOD_TYPES[type], Name: name, Phone: phone,
+      Address: type === "delivery" ? clip(o.address, 300) : "", Table: type === "dinein" ? clip(o.table, 20) : "",
+      Items: lines.map(l => l.qty + " × " + (l.en || l.am) + (l.am && l.en ? " (" + l.am + ")" : "")).join("\n"),
+      "Items data": JSON.stringify(lines), Subtotal: subtotal, "Delivery fee": fee, Total: total,
+      Payment: payOnline ? "telebirr" : type === "delivery" ? "Cash on delivery" : type === "dinein" ? "Pay at the table" : "Pay at pickup",
+      Paid: "", "Payment ref": payOnline ? code.replace(/-/g, "") + Date.now().toString(36).toUpperCase() : "",
+      "Hold until": payOnline ? new Date(Date.now() + 20 * 60000) : "", Notes: clip(o.notes, 500), Language: o.lang === "am" ? "Amharic" : "English",
+      History: stamp_("customer", "Ordered online" + (payOnline ? ", paying with telebirr" : "")),
+    };
+    t.sheet.appendRow(resRow_(t, values));
+    order = foodObj_(foodTable_(), t.rows.length);
+    if (payOnline) {
+      const site = String(o.site || "").replace(/[?#].*$/, "").replace(/[^/]*$/, "");
+      const back = site + "order.html?code=" + encodeURIComponent(code);
+      try {
+        const url = tbCreateCheckout_(tb, values["Payment ref"], "Selam Village order " + code, total.toFixed(2),
+          ScriptApp.getService().getUrl() + "?action=telebirrNotify", back, 20);
+        return { ok: true, code: code, payUrl: url };
+      } catch (err) {
+        console.error(err);
+        const f = foodTable_();
+        const i = findRes_(f, code);
+        setCells_(f, i, { Status: "Cancelled", "Hold until": "" });
+        appendHistory_(f, i, stamp_("system", "telebirr did not answer: order not placed"));
+        return { ok: false, error: "PAY_FAILED" };
+      }
+    }
+    return { ok: true, code: code };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function foodOrderStatus_(code) {
+  try {
+    let t = foodTable_();
+    let i = findRes_(t, code);
+    if (String(t.rows[i][1]) === "Awaiting payment") { settleFoodPayment_(code); t = foodTable_(); i = findRes_(t, code); }
+    const o = foodObj_(t, i);
+    const s = foodSettings_();
+    return {
+      ok: true, code: o.Code, status: o.Status, type: o.Type, name: String(o.Name).split(" ")[0], items: o.items,
+      subtotal: o.Subtotal, fee: o["Delivery fee"], total: o.Total, payment: o.Payment, paid: o.Paid, received: o.Received,
+      table: o.Table, prepMinutes: s.prepMinutes,
+    };
+  } catch (err) {
+    return { ok: false, error: "NOT_FOUND" };
+  }
+}
+
+function settleFoodPayment_(code) {
+  const tb = telebirrConfig_();
+  const t0 = foodTable_();
+  const i0 = findRes_(t0, code);
+  const h = name => t0.headers.indexOf(name);
+  if (String(t0.rows[i0][h("Status")]) !== "Awaiting payment") return;
+  let q = null;
+  if (!q && tb.ready && t0.rows[i0][h("Payment ref")]) {
+    try { q = tbQueryOrder_(tb, String(t0.rows[i0][h("Payment ref")])); } catch (err) { console.error(err); return; }
+  }
+  const hold = t0.rows[i0][h("Hold until")];
+  const holdMs = hold instanceof Date ? hold.getTime() : Date.parse(hold);
+  const expired = holdMs > 0 && holdMs < Date.now() - 5 * 60000;
+  if (!q && expired) q = { paid: false, failed: false, status: "" };
+  if (!q || (!q.paid && !q.failed && !expired)) return;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = foodTable_();
+    const i = findRes_(t, code);
+    if (String(t.rows[i][t.headers.indexOf("Status")]) !== "Awaiting payment") return;
+    const total = Number(t.rows[i][t.headers.indexOf("Total")]) || 0;
+    if (q.paid) {
+      const amount = Number(q.amount || total);
+      const short = amount + 0.01 < total;
+      setCells_(t, i, { Status: "New", Paid: amount, "Hold until": "" });
+      appendHistory_(t, i, stamp_("telebirr", "Paid " + amount + " ETB" + (q.transId ? " (transaction " + q.transId + ")" : "") +
+        (short ? ". LESS than the total of " + total + " ETB: check before cooking" : "")));
+    } else {
+      setCells_(t, i, { Status: "Cancelled", "Hold until": "" });
+      appendHistory_(t, i, stamp_("telebirr", q.failed ? "Payment failed or cancelled" : "Not paid in time"));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+// Kitchen screen: open orders plus everything from the last 24 hours
+function listFood_() {
+  const t = foodTable_();
+  const since = Date.now() - 24 * 3600 * 1000;
+  const iS = t.headers.indexOf("Status"), iR = t.headers.indexOf("Received");
+  const open = ["New", "Preparing", "Ready", "Out for delivery"];
+  const orders = [];
+  for (let i = t.rows.length - 1; i >= 0 && orders.length < 300; i--) {
+    const st = String(t.rows[i][iS]);
+    const r = t.rows[i][iR];
+    const recent = (r instanceof Date ? r.getTime() : Date.parse(r)) > since;
+    if (st === "Awaiting payment") continue;
+    if (open.indexOf(st) >= 0 || recent) {
+      const o = foodObj_(t, i);
+      o.ageMin = r instanceof Date ? Math.round((Date.now() - r.getTime()) / 60000) : 0;
+      orders.push(o);
+    }
+  }
+  const menu = readMenu_(false);
+  const sold = soldOutList_();
+  return {
+    orders: orders, settings: foodSettings_(), now: foodNow_(),
+    dishes: menu.items.filter(m => m.order && m.show).map(m => ({ id: m.id, en: m.nameEn, am: m.nameAm, cat: m.cat, vegan: isVegan_(m), soldOut: sold.indexOf(m.id) >= 0 })),
+  };
+}
+
+// Kitchen steps: New → Preparing → Ready → (Out for delivery →) Completed. New orders can be rejected.
+// Once the kitchen has accepted an order, only the owner can cancel it.
+function setFoodStatus_(data, who) {
+  const status = String(data.status || "");
+  if (FOOD_STATUSES.indexOf(status) < 0 || status === "Awaiting payment") throw new Error("Unknown status");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = foodTable_();
+    const i = findRes_(t, data.code);
+    const current = String(t.rows[i][t.headers.indexOf("Status")]);
+    if (status === "Rejected" && current !== "New") throw new Error("Only new orders can be rejected.");
+    if (status === "Cancelled" && who.role !== "owner") throw new Error("OWNER_CANCEL");
+    const values = { Status: status, "Handled by": who.name };
+    const payment = String(t.rows[i][t.headers.indexOf("Payment")]);
+    if (status === "Completed" && payment !== "telebirr" && !t.rows[i][t.headers.indexOf("Paid")]) values.Paid = Number(t.rows[i][t.headers.indexOf("Total")]) || 0;
+    setCells_(t, i, values);
+    const reason = String(data.reason || "").trim().slice(0, 200);
+    appendHistory_(t, i, stamp_(who.name, status + (reason ? ": " + reason : "")));
+    return foodObj_(t, i);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Food numbers for the owner's Overview
+function foodStats_(keys) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FOOD_SHEET);
+  const perDay = keys.map(d => ({ day: d, orders: 0, value: 0 }));
+  const idx = {};
+  keys.forEach((d, i) => { idx[d] = i; });
+  const dishes = {}, byType = {}, byPayment = {};
+  let orders = 0, value = 0, rejected = 0, minutes = 0, timed = 0;
+  if (sh && sh.getLastRow() > 1) {
+    const t = foodTable_();
+    const tz = Session.getScriptTimeZone();
+    t.rows.forEach((r, i) => {
+      const o = foodObj_(t, i);
+      const day = String(o.Received).slice(0, 10);
+      if (idx[day] == null) return;
+      if (o.Status === "Rejected" || o.Status === "Cancelled") { rejected++; return; }
+      if (o.Status === "Awaiting payment") return;
+      const total = Number(o.Total) || 0;
+      orders++; value += total;
+      perDay[idx[day]].orders++; perDay[idx[day]].value += total;
+      byType[o.Type] = (byType[o.Type] || 0) + 1;
+      byPayment[o.Payment] = (byPayment[o.Payment] || 0) + 1;
+      o.items.forEach(l => { const k = l.en || l.am; dishes[k] = (dishes[k] || 0) + l.qty; });
+      // time from order to "Ready", from the history
+      const m = /(\d{4}-\d{2}-\d{2} \d{2}:\d{2})  Ready/.exec(String(r[t.headers.indexOf("History")]));
+      if (m && r[0] instanceof Date) {
+        const ready = Date.parse(m[1].replace(" ", "T") + ":00" + Utilities.formatDate(r[0], tz, "XXX"));
+        if (ready > r[0].getTime()) { minutes += (ready - r[0].getTime()) / 60000; timed++; }
+      }
+    });
+  }
+  const pairs = (o, n) => Object.keys(o).map(k => [k, o[k]]).sort((a, b) => b[1] - a[1]).slice(0, n || 10);
+  return { orders, value, rejected, avgReadyMinutes: timed ? Math.round(minutes / timed) : null, perDay,
+    topDishes: pairs(dishes, 10), byType: pairs(byType), byPayment: pairs(byPayment) };
 }

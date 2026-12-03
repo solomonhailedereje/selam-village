@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · Selam Village</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="admin.css?v=202612030820">
+  <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
+</head>
+<body>
+
+<!-- ============ SIGN IN ============ -->
+<div class="login" id="login">
+  <form class="login-card" id="loginForm">
+    <img src="images/logo.png?v=202611262330" alt="" width="72" height="72">
+    <h1>Selam Village staff</h1>
+    <label class="field"><span>User name</span><input name="user" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+    <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <label class="check"><input type="checkbox" name="ignore" checked> Don't count my own visits from this device</label>
+    <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="am">አማርኛ</button></div>
+    <button class="btn" type="submit">Sign in</button>
+    <p class="msg" id="loginMsg" role="alert"></p>
+  </form>
+</div>
+
+<!-- ============ APP ============ -->
+<div class="app" id="app" hidden>
+  <header class="top">
+    <a class="brand" href="index.html" target="_blank" rel="noopener" title="Open the website">
+      <img src="images/logo.png?v=202611262330" alt="" width="36" height="36">
+      <span>Selam Village <small>admin</small></span>
+    </a>
+    <nav class="views" role="tablist">
+      <button type="button" data-view="overview" data-owner>Overview</button>
+      <button type="button" data-view="rooms" data-roles="owner reception rooms">Rooms <span class="badge" id="pendingBadge" hidden></span></button>
+      <button type="button" data-view="kitchen" data-roles="owner reception kitchen">Kitchen <span class="badge" id="foodBadge" hidden></span></button>
+      <button type="button" data-view="orders" data-roles="owner reception butcher">Orders <span class="badge" id="newBadge" hidden></span></button>
+      <button type="button" data-view="menu" data-owner>Menu &amp; photos</button>
+      <button type="button" data-view="staff" data-owner>Staff</button>
+      <button type="button" data-view="settings" data-owner>Settings</button>
+    </nav>
+    <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="am">አማ</button></div>
+    <span class="who" id="who"></span>
+    <button type="button" class="link" id="logout">Sign out</button>
+  </header>
+
+  <main>
+    <!-- Overview -->
+    <section class="view" data-view="overview" hidden>
+      <div class="bar">
+        <h2>Overview</h2>
+        <div class="seg" id="range" role="group" aria-label="Period">
+          <button type="button" data-days="7">7 days</button>
+          <button type="button" data-days="30" class="active">30 days</button>
+          <button type="button" data-days="90">90 days</button>
+          <button type="button" data-days="365">1 year</button>
+        </div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div class="grid">
+        <div class="card span2">
+          <h3>Visits per day</h3>
+          <p class="sub">Pages opened on the website each day. Hover over a bar for the numbers.</p>
+          <div class="chart" id="visitsChart"></div>
+          <details><summary>Show as a table</summary><div class="table-wrap" id="visitsTable"></div></details>
+        </div>
+        <div class="card span2">
+          <h3>Orders per day</h3>
+          <p class="sub">Event &amp; catering bookings, meat supply requests and room bookings sent from the website.</p>
+          <div class="chart" id="ordersChart"></div>
+        </div>
+        <div class="card"><h3>Most viewed pages</h3><div class="hbars" id="pages"></div></div>
+        <div class="card"><h3>Where visitors come from</h3><div class="hbars" id="refs"></div></div>
+        <div class="card"><h3>Orders by type</h3><div class="hbars" id="orderTypes"></div><h3>Order status</h3><div class="hbars" id="statuses"></div></div>
+        <div class="card"><h3>Language</h3><div class="hbars" id="langs"></div><h3>Device</h3><div class="hbars" id="devices"></div></div>
+      </div>
+      <h2 class="block-title">Rooms</h2>
+      <div class="tiles" id="roomTiles"></div>
+      <div class="grid">
+        <div class="card span2">
+          <h3>Room occupancy per day</h3>
+          <p class="sub">Share of the rooms in service that were booked (confirmed, checked in or checked out) each day. A day package counts as a room used that day.</p>
+          <div class="chart" id="occChart"></div>
+          <details><summary>Show as a table</summary><div class="table-wrap" id="occTable"></div></details>
+        </div>
+        <div class="card span2">
+          <h3>Room bookings value per day (ETB)</h3>
+          <p class="sub">Price of the confirmed bookings, by the day they were made.</p>
+          <div class="chart" id="valueChart"></div>
+        </div>
+        <div class="card"><h3>Day or night package</h3><div class="hbars" id="byStay"></div></div>
+        <div class="card"><h3>Payment</h3><div class="hbars" id="byPayment"></div><h3>Booked by</h3><div class="hbars" id="bySource"></div></div>
+      </div>
+      <h2 class="block-title">Food orders (online)</h2>
+      <div class="tiles" id="foodTiles"></div>
+      <div class="grid">
+        <div class="card span2">
+          <h3>Food sales per day (ETB)</h3>
+          <p class="sub">Online food orders that were not rejected or cancelled, by the day they were ordered.</p>
+          <div class="chart" id="foodChart"></div>
+          <details><summary>Show as a table</summary><div class="table-wrap" id="foodTable"></div></details>
+        </div>
+        <div class="card"><h3>Most ordered dishes</h3><div class="hbars" id="topDishes"></div></div>
+        <div class="card"><h3>Pickup, delivery or table</h3><div class="hbars" id="foodTypes"></div><h3>Payment</h3><div class="hbars" id="foodPay"></div></div>
+      </div>
+    </section>
+
+    <!-- Kitchen -->
+    <section class="view" data-view="kitchen" hidden>
+      <div class="bar">
+        <h2>Kitchen</h2>
+        <span class="live" id="kitchenLive"></span>
+        <label class="check"><input type="checkbox" id="soundOn" checked> Sound for new orders</label>
+        <button type="button" class="btn btn-ghost" id="soldOutBtn">Finished today</button>
+        <button type="button" class="btn btn-ghost" id="foodSettingsBtn" data-owner hidden>Ordering settings</button>
+      </div>
+      <p class="warn" id="kitchenClosed" hidden>Online ordering is switched off: customers cannot order on the website.</p>
+      <p class="sub" id="kitchenToday"></p>
+      <div class="kboard" id="kboard"></div>
+      <details class="card kdone"><summary>Finished in the last 24 hours <span id="doneCount"></span></summary><div id="kdone"></div></details>
+    </section>
+
+    <!-- Orders -->
+    <section class="view" data-view="orders" hidden>
+      <div class="bar">
+        <h2>Orders</h2>
+        <div class="seg" id="kindFilter" role="group" aria-label="Type">
+          <button type="button" data-kind="" class="active">All</button>
+          <button type="button" data-kind="Catering">Events &amp; catering</button>
+          <button type="button" data-kind="Meat">Meat supply</button>
+        </div>
+        <select id="statusFilter" aria-label="Status">
+          <option value="">Any status</option>
+        </select>
+        <a class="link" id="sheetLink" target="_blank" rel="noopener" hidden>Open the Google Sheet ↗</a>
+      </div>
+      <div class="orders" id="orderList"></div>
+    </section>
+
+    <!-- Rooms -->
+    <section class="view" data-view="rooms" hidden>
+      <div class="bar">
+        <h2>Rooms</h2>
+        <input type="search" id="resSearch" class="search" placeholder="Search name, phone, code or ID number" aria-label="Search reservations">
+        <button type="button" class="btn btn-ghost" id="scanBtn">Scan QR code</button>
+        <button type="button" class="btn" id="newResBtn">+ New reservation</button>
+        <button type="button" class="btn btn-ghost" id="roomSettingsBtn" data-owner hidden>Room settings</button>
+      </div>
+      <div class="card cal-card"><h3>Free rooms, next 14 days</h3><div class="cal" id="cal"></div></div>
+      <div class="chips" id="resChips" role="group" aria-label="Show"></div>
+      <div class="res-list" id="resList"></div>
+    </section>
+
+    <!-- Settings (owner): switch online services on and off, telebirr keys -->
+    <section class="view" data-view="settings" hidden>
+      <div class="bar"><h2>Settings</h2></div>
+      <div class="switches">
+        <div class="card switch-card" id="payCard">
+          <div><h3>Online payment with telebirr</h3><p class="sub" id="payState">Loading…</p></div>
+          <button type="button" class="btn" id="payToggle" disabled>Turn on</button>
+        </div>
+        <div class="card switch-card" id="foodCard">
+          <div><h3>Online food orders</h3><p class="sub" id="foodState">Loading…</p></div>
+          <div class="switch-btns"><button type="button" class="link" id="foodMore">Ordering settings</button><button type="button" class="btn" id="foodToggle" disabled>Turn on</button></div>
+        </div>
+      </div>
+      <div class="switches">
+        <div class="card switch-card" id="roomPriceCard">
+          <div><h3>Room prices on the website</h3><p class="sub" id="roomPriceState">Loading…</p></div>
+          <button type="button" class="btn" data-prices="rooms" disabled>Hide</button>
+        </div>
+        <div class="card switch-card" id="menuPriceCard">
+          <div><h3>Menu prices on the website</h3><p class="sub" id="menuPriceState">Loading…</p></div>
+          <button type="button" class="btn" data-prices="menu" disabled>Hide</button>
+        </div>
+      </div>
+      <p class="sub">Room bookings from the website always work: without telebirr, guests send a request and pay at the hotel.</p>
+
+      <form class="card tb-form" id="tbForm" novalidate>
+        <h3>telebirr connection</h3>
+        <ol class="steps">
+          <li>Ask Ethio Telecom (telebirr merchant services) for a <b>telebirr merchant account</b> with the <b>H5 C2B Web Checkout</b> (web payment) integration.</li>
+          <li>They give you a <b>Fabric App ID</b>, an <b>App Secret</b>, a <b>Merchant App ID</b> and a <b>Merchant short code</b>. You give them your <b>public key</b>, and keep the <b>private key</b> that belongs to it (whoever sets up the account for you can make the pair).</li>
+          <li>Give them the <b>notify URL</b> below.</li>
+          <li>Enter the details here with <b>Test</b> selected, press <b>Save</b> and then <b>Test the connection</b>. Make one small test payment, then switch to <b>Live</b>.</li>
+        </ol>
+        <div class="form-cols">
+          <label class="field"><span>Environment</span><select name="env"><option value="test">Test (Ethio Telecom test system)</option><option value="production">Live (real payments)</option></select></label>
+          <label class="field"><span>Merchant short code</span><input name="merchantCode" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Fabric App ID</span><input name="fabricAppId" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Merchant App ID</span><input name="merchantAppId" autocomplete="off" spellcheck="false"></label>
+          <label class="field wide"><span>App Secret</span><input name="appSecret" type="password" autocomplete="new-password" spellcheck="false"><small id="secretHint"></small></label>
+          <label class="field wide"><span>Private key</span><textarea name="privateKey" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----&#10;…&#10;-----END PRIVATE KEY-----"></textarea><small id="keyHint"></small></label>
+          <label class="field wide"><span>Notify URL (give this to Ethio Telecom)</span><input id="notifyUrl" readonly></label>
+        </div>
+        <p class="sub">The App Secret and the private key are stored only in your Google Apps Script. They are never shown again here, and never put on the website.</p>
+        <p class="msg" id="tbMsg" role="alert"></p>
+        <div class="modal-foot left"><button type="submit" class="btn">Save</button><button type="button" class="btn btn-ghost" id="tbTest">Test the connection</button><span class="sub" id="tbLast"></span></div>
+      </form>
+    </section>
+
+    <!-- Staff -->
+    <section class="view" data-view="staff" hidden>
+      <div class="bar"><h2>Staff accounts</h2><button type="button" class="btn" id="addStaffBtn">+ Add a staff member</button></div>
+      <p class="sub" data-am="እያንዳንዱ ሠራተኛ በራሱ የተጠቃሚ ስምና የይለፍ ቃል ይገባል። <b>እንግዳ ተቀባይ</b> ክፍሎችን፣ ወጥ ቤትንና ትዕዛዞችን ያያል።
+        <b>የክፍሎች አስተባባሪ</b> ክፍሎችን ብቻ ያያል፦ የትኞቹ ክፍሎች መቼ ክፍት እንደሆኑ፣ ማስያዣዎችን፣ እንግዶችን በስም ወይም በQR ኮድ ማስገባትና ማስወጣት።
+        <b>የወጥ ቤት አስተባባሪ</b> የወጥ ቤት ገጹን ብቻ ያያል፦ የኦንላይን የምግብ ትዕዛዞችና ያለቁ ምግቦች።
+        ከተረጋገጠ በኋላ የክፍል ማስያዣን ወይም የምግብ ትዕዛዝን መሰረዝ የሚችለው ባለቤቱ ብቻ ነው። <b>ባለቤት</b> ሁሉንም ያያል። ዋናው የባለቤት መለያ (የተጠቃሚ ስም <code>owner</code>) በApps Script ውስጥ የተቀመጠውን <code>ADMIN_PASSWORD</code> ይጠቀማል።">Each person signs in with their own user name and password. <b>Reception</b> can use Rooms, Kitchen and Orders.
+        A <b>Rooms coordinator</b> sees only Rooms: which rooms are free and when, reservations, and checking guests in and out by name or QR code.
+        A <b>Kitchen coordinator</b> sees only the Kitchen screen: online food orders and sold-out dishes.
+        Only the owner can cancel a room booking or a food order after it has been confirmed.
+        <b>Owner</b> can also see Overview, Menu &amp; photos and Staff. The main owner account (user name <code>owner</code>) uses the
+        <code>ADMIN_PASSWORD</code> set in the Apps Script.</p>
+      <div class="card"><div class="table-wrap" id="staffList"></div></div>
+    </section>
+
+    <!-- Menu -->
+    <section class="view" data-view="menu" hidden>
+      <div class="bar">
+        <h2>Menu &amp; photos</h2>
+        <div class="seg" id="catTabs" role="group" aria-label="Category"></div>
+      </div>
+      <div class="card empty" id="menuEmpty" hidden>
+        <h3>The menu hasn't been moved to the admin page yet</h3>
+        <p>Copy the dishes that are on the website now (names, descriptions, labels and photos), then edit them here.</p>
+        <button type="button" class="btn" id="importMenu">Copy the current menu</button>
+      </div>
+      <div id="menuEditor" hidden>
+        <div class="card cover">
+          <img id="coverImg" alt="">
+          <div>
+            <h3>Large photo for this category</h3>
+            <p class="sub">Shown next to the list of dishes on the menu page.</p>
+            <label class="btn btn-ghost file">Change photo<input type="file" accept="image/*" id="coverFile"></label>
+          </div>
+        </div>
+        <div id="dishList"></div>
+        <button type="button" class="btn btn-ghost add" id="addDish">+ Add a dish</button>
+      </div>
+      <div class="savebar" id="saveBar" hidden>
+        <span>You have unsaved changes</span>
+        <button type="button" class="link" id="discard">Undo changes</button>
+        <button type="button" class="btn" id="saveMenu">Save &amp; publish</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Reservation details -->
+<dialog class="modal" id="resModal">
+  <div class="modal-head"><h2 id="resTitle"></h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body" id="resBody"></div>
+</dialog>
+
+<!-- New / edit reservation -->
+<dialog class="modal" id="formModal">
+  <form id="resForm" novalidate>
+    <div class="modal-head"><h2 id="formTitle">New reservation</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <div class="form-cols">
+        <label class="field"><span>Full name *</span><input name="Full name" required autocomplete="off"></label>
+        <label class="field"><span>Phone *</span><input name="Phone" type="tel" required autocomplete="off"></label>
+        <label class="field"><span>Email (the QR code is sent here)</span><input name="Email" type="email" autocomplete="off"></label>
+        <label class="field"><span>Nationality *</span><input name="Nationality" required></label>
+        <label class="field"><span>ID type *</span>
+          <select name="ID type" required><option value="">Choose…</option><option>National ID (Fayda)</option><option>Kebele ID</option><option>Passport</option><option>Driver's licence</option></select></label>
+        <label class="field"><span>ID number *</span><input name="ID number" required autocomplete="off"></label>
+        <label class="field wide"><span>Home address (city, country)</span><input name="Home address"></label>
+        <label class="field"><span>Package</span>
+          <select name="Stay type"><option>Night package</option><option>Day package</option></select></label>
+        <label class="field"><span>Room number(s)</span><input name="Room number" list="freeRooms" autocomplete="off" placeholder="e.g. 4"><datalist id="freeRooms"></datalist>
+          <small id="freeHint"></small></label>
+        <label class="field"><span id="ciLabel">Check in *</span><input name="Check in" type="date" required></label>
+        <label class="field night-only"><span>Check out *</span><input name="Check out" type="date" required></label>
+        <label class="field"><span>Guests</span><input name="Guests" type="number" min="1" value="1"></label>
+        <label class="field"><span>Rooms</span><input name="Rooms" type="number" min="1" value="1"></label>
+        <label class="field"><span>Price (ETB)</span><input name="Price" type="number" min="0" step="1"><small id="priceHint"></small></label>
+        <label class="field"><span>Payment</span>
+          <select name="Payment"><option>At the hotel</option><option>Cash</option><option>telebirr</option><option>Bank transfer</option><option>Free / complimentary</option></select></label>
+        <label class="field"><span>Paid (ETB)</span><input name="Paid" type="number" min="0" step="1"></label>
+        <label class="field"><span>Language for the email</span><select name="Language"><option>English</option><option>Amharic</option></select></label>
+        <label class="field wide doc-field"><span id="docLabel">ID document (photo or PDF) *</span>
+          <input name="doc" type="file" accept="image/*,application/pdf">
+          <small>On a phone you can take the photo with the camera here.</small></label>
+        <label class="field wide"><span>Notes</span><textarea name="Notes" rows="2"></textarea></label>
+      </div>
+      <p class="msg" id="formMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn" id="formSubmit">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Room settings (owner) -->
+<dialog class="modal" id="settingsModal">
+  <form id="settingsForm" novalidate>
+    <div class="modal-head"><h2>Room settings</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <h3>Prices (ETB)</h3>
+      <p class="sub">All rooms are the same. Day package = a room for the day only, no night. Night package = price per night.</p>
+      <div class="table-wrap"><table class="prices"><thead><tr><th>Day package</th><th>Night package (per night)</th></tr></thead><tbody id="priceRows"></tbody></table></div>
+      <div class="form-cols" style="margin-top:14px">
+        <label class="field"><span>Day package hours</span><input name="dayHours" placeholder="08:00 – 18:00"></label>
+        <label class="field"><span>Night package: check-in from</span><input name="checkIn" placeholder="14:00"></label>
+        <label class="field"><span>Night package: check-out by</span><input name="checkOut" placeholder="11:00"></label>
+        <label class="field"><span>Hold a room while the guest pays (minutes)</span><input name="holdMinutes" type="number" min="10" max="120"></label>
+      </div>
+      <h3 style="margin-top:22px">Rooms</h3>
+      <p class="sub" data-am="አንድን ክፍል ለጥገና ከአገልግሎት ለማውጣት <b>በአገልግሎት ላይ</b> የሚለውን ምልክት ያንሱ፤ በድረ-ገጹ ላይ አይቀርብም። ለዚያ ጊዜ ብቻ ለማውጣት ቀናትን ያስገቡ።">Untick <b>In service</b> to take a room out for maintenance: it is no longer offered on the website. Add dates to take it out only for that period.</p>
+      <div class="table-wrap"><table class="rooms-table"><thead><tr><th>No.</th><th>In service</th><th>Out from</th><th>Out until</th><th>Note</th><th></th></tr></thead><tbody id="roomRows"></tbody></table></div>
+      <button type="button" class="btn btn-ghost btn-small" id="addRoomRow" style="margin-top:10px">+ Add a room</button>
+      <p class="sub" id="tbStatus"></p>
+      <p class="msg" id="settingsMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save settings</button></div>
+  </form>
+</dialog>
+
+<!-- Sold out today -->
+<dialog class="modal small" id="soldOutModal">
+  <div class="modal-head"><h2>Finished today</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body">
+    <p class="sub">Tick a dish when it runs out. Customers can't order it until you untick it.</p>
+    <div class="sold-list" id="soldList"></div>
+  </div>
+</dialog>
+
+<!-- Ordering settings (owner) -->
+<dialog class="modal" id="foodSettingsModal">
+  <form id="foodSettingsForm" novalidate>
+    <div class="modal-head"><h2>Ordering settings</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <label class="check big"><input type="checkbox" name="open"> Take online food orders now</label>
+      <h3>Customers can choose</h3>
+      <div class="form-cols">
+        <label class="check"><input type="checkbox" name="pickup"> Pickup</label>
+        <label class="check"><input type="checkbox" name="delivery"> Delivery</label>
+        <label class="check"><input type="checkbox" name="dineIn"> Order from their table</label>
+        <label class="check"><input type="checkbox" name="cash"> Pay when they get the food (not only telebirr)</label>
+      </div>
+      <h3>Hours for online orders</h3>
+      <div class="form-cols">
+        <label class="field"><span>First order at (empty = any time)</span><input name="from" type="time"></label>
+        <label class="field"><span>Last order at</span><input name="until" type="time"></label>
+      </div>
+      <h3>Fasting days: online orders are vegan only</h3>
+      <div class="days" id="veganDays">
+        <label class="check"><input type="checkbox" value="1"> Monday</label><label class="check"><input type="checkbox" value="2"> Tuesday</label>
+        <label class="check"><input type="checkbox" value="3"> Wednesday</label><label class="check"><input type="checkbox" value="4"> Thursday</label>
+        <label class="check"><input type="checkbox" value="5"> Friday</label><label class="check"><input type="checkbox" value="6"> Saturday</label>
+        <label class="check"><input type="checkbox" value="7"> Sunday</label>
+      </div>
+      <div class="add-date"><label class="field"><span>Special occasion</span><input type="date" id="veganDate"></label>
+        <label class="field"><span>Name (optional)</span><input id="veganName" placeholder="e.g. Lent, Tsome Nebiyat"></label>
+        <button type="button" class="btn btn-ghost" id="veganAdd">Add date</button></div>
+      <ul class="chips" id="veganList"></ul>
+      <p class="sub" data-am="የጾም ምግቦች በ<b>ምግብ ዝርዝርና ፎቶዎች</b> ውስጥ በ<b>Vegan</b> ምድብ ያሉ ወይም <b>vegan</b> መለያ ያላቸው ናቸው። ያለፉ ቀናት በራሳቸው ይወገዳሉ።">Vegan dishes are the ones in the <b>Vegan</b> category or with the <b>vegan</b> tag in Menu &amp; photos. Past dates are removed by themselves.</p>
+      <div class="form-cols" style="margin-top:14px">
+        <label class="field"><span>Delivery fee (ETB)</span><input name="deliveryFee" type="number" min="0"></label>
+        <label class="field"><span>Smallest order (ETB, 0 = none)</span><input name="minOrder" type="number" min="0"></label>
+        <label class="field"><span>Usual time to prepare (minutes)</span><input name="prepMinutes" type="number" min="5" max="240"></label>
+        <label class="field wide"><span>Where you deliver (shown to customers)</span><input name="deliveryArea" placeholder="e.g. Giorgis, Piassa, Arat Kilo"></label>
+      </div>
+      <p class="sub" data-am="ዋጋዎችና በኦንላይን ሊታዘዙ የሚችሉ ምግቦች በእያንዳንዱ ምግብ ላይ በ<b>ምግብ ዝርዝርና ፎቶዎች</b> ይወሰናሉ። ከጠረጴዛ ለሚመጡ ትዕዛዞች <code>menu.html?table=5</code> የሚከፍት QR ኮድ አትመው በእያንዳንዱ ጠረጴዛ ላይ ያስቀምጡ።">Prices, and which dishes can be ordered online, are set per dish in <b>Menu &amp; photos</b>. For orders from a table, print a QR code that opens <code>menu.html?table=5</code> on each table.</p>
+      <p class="sub" id="foodTbStatus"></p>
+      <p class="msg" id="foodSettingsMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save settings</button></div>
+  </form>
+</dialog>
+
+<!-- QR scanner -->
+<dialog class="modal" id="scanModal">
+  <div class="modal-head"><h2>Scan a guest's QR code</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body">
+    <div class="scan-box"><video id="scanVideo" playsinline muted></video><span class="scan-frame"></span></div>
+    <p class="sub" id="scanMsg">Point the camera at the QR code.</p>
+    <form class="scan-manual" id="scanManual"><input name="code" placeholder="or type the code, e.g. SV-K7P3QX" autocomplete="off" autocapitalize="characters"><button class="btn" type="submit">Find</button></form>
+  </div>
+</dialog>
+
+<!-- Staff account -->
+<dialog class="modal small" id="staffModal">
+  <form id="staffForm" novalidate>
+    <div class="modal-head"><h2 id="staffTitle">Add a staff member</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <label class="field"><span>Name</span><input name="name" required></label>
+      <label class="field"><span>User name (for signing in)</span><input name="user" required autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>Role</span><select name="role"><option value="rooms">Rooms coordinator: rooms and guest check-in</option><option value="butcher">Butcher: meat supply requests</option><option value="kitchen">Kitchen coordinator: food orders</option><option value="reception">Reception: rooms, kitchen and orders</option><option value="owner">Owner: everything</option></select></label>
+      <label class="field"><span id="pwLabel">Password (at least 8 characters)</span><input name="password" type="text" autocomplete="new-password"></label>
+      <label class="check"><input type="checkbox" name="active" checked> Account is active (untick to block sign-in)</label>
+      <p class="msg" id="staffMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<div class="tip" id="tip" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="config.js?v=202612021900"></script>
+<script src="i18n.js?v=202612030700"></script>
+<script src="vendor/qrcode.js?v=1.4.4"></script>
+<script src="admin-am.js?v=202612030900"></script>
+<script src="admin-i18n.js?v=202612030700"></script>
+<script src="admin.js?v=202612030900"></script>
+</body>
+</html>
