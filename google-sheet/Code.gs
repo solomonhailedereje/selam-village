@@ -31,6 +31,12 @@ function doPost(e) {
   if (data.action === "visit") return logVisit_(data);
   if (data.action) return admin_(data);
   if (data.form === "Rooms") return webReservation_(data);
+  if (data.form === "Review") {
+    try { return json_(webReview_(data)); } catch (err) {
+      if (!/^REVIEW_/.test(err.message)) console.error(err); // REVIEW_…: the guest's typing, not a fault
+      return json_({ ok: false, error: String(err.message || err) });
+    }
+  }
   if (data.form === "Food") {
     try { return json_(webFoodOrder_(data)); } catch (err) { console.error(err); return json_({ ok: false, error: String(err.message || err) }); }
   }
@@ -95,6 +101,7 @@ function doGet(e) {
   if (p.action === "rooms") return json_(publicRooms_(p));
   if (p.action === "booking") return json_(bookingStatus_(p.code));
   if (p.action === "order") return json_(foodOrderStatus_(p.code));
+  if (p.action === "reviews") return json_(publicReviews_());
   return json_({ ok: true, message: "Selam Village booking endpoint is running." });
 }
 
@@ -183,7 +190,7 @@ function logVisit_(data) {
  * ==================================================================== */
 const MENU_SHEET = "Menu";
 const MENU_HEADERS = ["Category", "Name (English)", "Name (Amharic)", "Description (English)", "Description (Amharic)", "Tag", "Photo", "Show",
-  "ID", "Price", "Order online"];
+  "ID", "Price", "Order online", "Station", "By kg", "Meat", "Stock item", "Stock per serving", "Recipe"];
 const MENU_CATEGORIES = ["meat", "vegetarian", "vegan", "bar"];
 const MENU_TAGS = ["", "signature", "chef", "spicy", "special", "share", "vegetarian", "vegan", "ritual"];
 
@@ -192,66 +199,160 @@ const MENU_TAGS = ["", "signature", "chef", "spicy", "special", "share", "vegeta
 const ROLE_ACTIONS = {
   // Reception: rooms, kitchen and website orders
   reception: ["me", "orders", "setStatus", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "translate",
-    "listFood", "setFoodStatus", "setSoldOut"],
+    "listFood", "setFoodStatus", "setSoldOut", "listReviews", "setReview"],
   // Rooms coordinator: free rooms, reservations, check-in / check-out (by name or QR code)
   rooms: ["me", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "translate"],
   // Kitchen coordinator: receives the online food orders, marks dishes "finished today"
   kitchen: ["me", "listFood", "setFoodStatus", "setSoldOut", "translate"],
-  // Butcher: receives the meat supply requests, with everything the customer filled in (and nothing else)
-  butcher: ["me", "orders", "setStatus", "translate"],
+  // Butcher: receives the meat supply requests, with everything the customer filled in (and nothing else),
+  // and cuts the butcher dishes ordered at the tables (raw meat, tibs)
+  butcher: ["me", "orders", "setStatus", "translate", "listTable", "setStation", "listBreaks", "reportBreak", "listDispatch", "dispatchBulk"],
+  // Waiter: takes orders at the tables, marks dishes served (Floor.gs)
+  waiter: ["me", "floorMenu", "listTable", "placeTable", "moveTicket", "setStation", "cancelTable", "tablePayStart", "tablePayStatus", "listBreaks", "reportBreak", "joinTables", "splitTable"],
+  // Barista: the bar's orders, and the bar stock (deliveries, counts)
+  barista: ["me", "listTable", "setStation", "listStock", "stockCount", "listStore", "requestStock", "receiveRequest", "cancelRequest", "listBreaks", "reportBreak"],
+  // Inventory (store keeper): registers deliveries into the store, supplies the bar's and the kitchen's requests, counts the store
+  inventory: ["me", "listStock", "listStore", "saveStockItem", "stockIn", "stockCount", "supplyRequest", "cancelRequest", "listPOs", "savePO", "setPOStatus", "receivePO"],
+  // Cashier: takes payment for everything except the butcher dishes
+  cashier: ["me", "listTable", "payTable", "joinTables", "splitTable"],
+  // Butcher cashier: takes payment for the butcher dishes (raw meat, tibs)
+  meatcashier: ["me", "listTable", "payTable", "floorMenu", "placeTable", "moveTicket", "joinTables", "splitTable", "listBulk", "saveBulk", "cancelBulk", "payBulk", "saveMeatCustomer", "deleteMeatCustomer", "listDispatch", "dispatchBulk", "editBulk"],
+  // General manager: sees every role's screen (read only) and the staff KPIs, but no money: prices, totals,
+  // payments and buying prices are taken out of every answer (noMoney_)
+  manager: ["me", "report", "kpis", "insights", "listTable", "listRes", "listFood", "listStock", "listStore", "orders", "translate",
+    // …and runs the team: staff accounts for the operational roles, and the holiday planner
+    "listStaff", "saveStaff", "setStaffActive", "approveStaff", "refuseStaff", "archiveStaff", "restoreStaff", "saveRole", "deleteRole", "listLeave", "saveLeave", "deleteLeave", "getLayout", "saveLayout", "saveAssign", "listDishes", "saveDish", "listReviews", "setReview", "listOffers", "listBreaks"],
+  // Owner: sees how things are going (money included), the KPIs and what to improve per department; changes nothing
+  // Finance officer: the company's money, taxes, stock losses, what is owed both ways; writes expenses and bills to pay
+  finance: ["me", "translate", "finance", "saveFinSettings", "saveBill", "payBill", "deleteBill", "listExpenses", "saveExpense", "deleteExpense", "profit", "listSalaries"],
+  owner: ["me", "report", "profit", "finance", "translate", "listOffers", "checkOffer", "listMeatBuys", "saveMeatBuy", "deleteMeatBuy", "buyPlan", "saveOxYield", "listSalaries", "markSalary"],
 };
-const ROLES = ["owner", "reception", "rooms", "kitchen", "butcher"];
+ROLE_ACTIONS.kitchen.push("listTable", "setStation", "listStock", "stockCount", "listStore", "requestStock", "receiveRequest", "cancelRequest", "listBreaks", "reportBreak");
+// admin: everything, including setup (menu, staff, settings). It was called "owner" before; "owner" is now the view-only role.
+const ROLES = ["admin", "owner", "manager", "finance", "reception", "rooms", "kitchen", "butcher", "waiter", "barista", "cashier", "meatcashier", "inventory"];
+// The roles the general manager may give to staff (not admin, owner or manager)
+const TEAM_ROLES = ["reception", "rooms", "kitchen", "butcher", "waiter", "barista", "cashier", "meatcashier", "inventory"];
 // Which website request sheets each role sees on the Orders page (the owner and reception see all)
 const ORDER_KINDS = { butcher: ["Meat"] };
 
 function admin_(data) {
   try {
     if (data.action === "login") return json_(Object.assign({ ok: true }, login_(data)));
+    // Without signing in: a new employee registers; anyone can ask for a password reset link by email
+    if (data.action === "register") { register_(data); return json_({ ok: true }); }
+    if (data.action === "publicRoles") return json_({ ok: true, roles: customRoles_().filter(r => TEAM_ROLES.indexOf(r.base) >= 0).map(r => ({ key: r.key, name: r.name, am: r.am })) });
+    if (data.action === "forgotPassword") { forgotPassword_(data); return json_({ ok: true }); }
+    if (data.action === "resetPassword") return json_(Object.assign({ ok: true }, resetPassword_(data)));
     const who = session_(data.token);
-    if (who.role !== "owner" && (ROLE_ACTIONS[who.role] || []).indexOf(data.action) < 0) throw new Error("NOT_ALLOWED");
+    const out_ = obj => json_(who.role === "manager" ? noMoney_(obj) : obj);
+    if (who.role !== "admin" && (ROLE_ACTIONS[who.role] || []).indexOf(data.action) < 0) throw new Error("NOT_ALLOWED");
+    if (who.role === "manager" && managerBlocked_(data.action)) throw new Error("NOT_ALLOWED"); // a part the admin turned off
     switch (data.action) {
-      case "me": return json_({ ok: true, name: who.name, role: who.role, user: who.user });
-      case "dashboard": return json_(Object.assign({ ok: true }, dashboard_(data.days)));
-      case "orders": return json_({ ok: true, orders: orders_(who), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
-      case "setStatus": setStatus_(data, who); return json_({ ok: true });
-      case "getMenu": return json_(Object.assign({ ok: true }, readMenu_(false)));
-      case "saveMenu": saveMenu_(data); return json_({ ok: true });
-      case "upload": return json_({ ok: true, url: upload_(data) });
-      case "listRes": return json_(Object.assign({ ok: true, reservations: listRes_() }, roomInfo_()));
-      case "saveRes": return json_({ ok: true, reservation: saveRes_(data, who) });
-      case "setResStatus": return json_(Object.assign({ ok: true }, setResStatus_(data, who)));
-      case "sendQr": return json_({ ok: true, emailed: sendQr_(data, who) });
-      case "getDoc": return json_(Object.assign({ ok: true }, getDoc_(data)));
-      case "getPayment": return json_({ ok: true, payment: telebirrSettings_(), food: foodSettings_(), prices: pricesShown_() });
-      case "setPricesShown": return json_({ ok: true, prices: setPricesShown_(data) });
-      case "savePayment": return json_({ ok: true, payment: saveTelebirr_(data) });
-      case "testPayment": return json_({ ok: true, payment: testTelebirr_() });
-      case "setPaymentOn": return json_({ ok: true, payment: setTelebirrOn_(!!data.on) });
-      case "translate": return json_({ ok: true, texts: translate_(data) });
-      case "listFood": return json_(Object.assign({ ok: true }, listFood_()));
-      case "setFoodStatus": return json_({ ok: true, order: setFoodStatus_(data, who) });
-      case "setSoldOut": setSoldOut_(data); return json_(Object.assign({ ok: true }, listFood_()));
-      case "saveFoodSettings": saveFoodSettings_(data); return json_({ ok: true, settings: foodSettings_() });
-      case "freeRooms": return json_({ ok: true, rooms: freeRoomNumbers_(data) });
-      case "saveRoomSettings": saveRoomSettings_(data); return json_(Object.assign({ ok: true }, roomInfo_()));
-      case "listStaff": return json_({ ok: true, staff: publicStaff_() });
-      case "saveStaff": saveStaff_(data); return json_({ ok: true, staff: publicStaff_() });
-      default: return json_({ ok: false, error: "Unknown action" });
+      case "me": return out_({ ok: true, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "manager" ? managerOffViews_() : [] });
+      case "dashboard": return out_(Object.assign({ ok: true }, dashboard_(data.days)));
+      case "orders": return out_({ ok: true, orders: orders_(who), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
+      case "setStatus": setStatus_(data, who); return out_({ ok: true });
+      case "getMenu": return out_(Object.assign({ ok: true }, readMenu_(false)));
+      case "saveMenu": saveMenu_(data); return out_({ ok: true });
+      case "upload": return out_({ ok: true, url: upload_(data) });
+      case "listRes": return out_(Object.assign({ ok: true, reservations: listRes_() }, roomInfo_()));
+      case "saveRes": return out_({ ok: true, reservation: saveRes_(data, who) });
+      case "setResStatus": return out_(Object.assign({ ok: true }, setResStatus_(data, who)));
+      case "sendQr": return out_({ ok: true, emailed: sendQr_(data, who) });
+      case "getDoc": return out_(Object.assign({ ok: true }, getDoc_(data)));
+      case "getPayment": return out_({ ok: true, payment: telebirrSettings_(), food: foodSettings_(), prices: pricesShown_() });
+      case "setPricesShown": return out_({ ok: true, prices: setPricesShown_(data) });
+      case "savePayment": return out_({ ok: true, payment: saveTelebirr_(data) });
+      case "testPayment": return out_({ ok: true, payment: testTelebirr_() });
+      case "setPaymentOn": return out_({ ok: true, payment: setTelebirrOn_(!!data.on) });
+      case "translate": return out_({ ok: true, texts: translate_(data) });
+      case "listFood": return out_(Object.assign({ ok: true }, listFood_()));
+      case "setFoodStatus": return out_({ ok: true, order: setFoodStatus_(data, who) });
+      case "setSoldOut": setSoldOut_(data); return out_(Object.assign({ ok: true }, listFood_()));
+      case "saveFoodSettings": saveFoodSettings_(data); return out_({ ok: true, settings: foodSettings_() });
+      // One tap on the Kitchen screen: online food orders on or off (everything else stays as it is)
+      case "setFoodOpen": {
+        const fs = foodSettings_(); fs.open = !!data.open; delete fs.payOnline;
+        PropertiesService.getScriptProperties().setProperty("FOOD_SETTINGS", JSON.stringify(fs));
+        CacheService.getScriptCache().remove("menu");
+        return out_({ ok: true, settings: foodSettings_() });
+      }
+      case "freeRooms": return out_({ ok: true, rooms: freeRoomNumbers_(data) });
+      case "saveRoomSettings": saveRoomSettings_(data); return out_(Object.assign({ ok: true }, roomInfo_()));
+      case "listStaff": return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "saveStaff": saveStaff_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "setStaffActive": setStaffActive_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "approveStaff": approveStaff_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "refuseStaff": refuseStaff_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "archiveStaff": archiveStaff_(data, who, true); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "restoreStaff": archiveStaff_(data, who, false); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "saveRole": saveRole_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "deleteRole": deleteRole_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      case "listReviews": return out_({ ok: true, reviews: listReviews_() });
+      case "setReview": setReview_(data, who); return out_({ ok: true, reviews: listReviews_() });
+      default: {
+        const r = floorAction_(data, who); // Floor.gs: waiters, stations, cashiers, stock
+        return out_(r ? Object.assign({ ok: true }, r) : { ok: false, error: "Unknown action" });
+      }
     }
   } catch (err) {
     return json_({ ok: false, error: err && err.message ? err.message : String(err) });
   }
 }
 
+// The general manager sees how the work goes, not the money: amounts are removed from everything sent to them
+const MONEY_KEYS = ["price", "sum", "Price", "Paid", "Total", "Subtotal", "Delivery fee", "Main total", "Butcher total", "Main paid", "Butcher paid",
+  "buyPrice", "prices", "priceDay", "priceNight", "total", "value", "sheetUrl", "Payment ref", "amount", "Main VAT", "Butcher VAT", "payLog", "Pay log"];
+function noMoney_(v) {
+  if (Array.isArray(v)) return v.map(noMoney_);
+  if (v && typeof v === "object" && !(v instanceof Date)) {
+    const o = {};
+    Object.keys(v).forEach(k => {
+      if (MONEY_KEYS.indexOf(k) >= 0) return;
+      o[k] = k === "History" || k === "Items" ? String(v[k]).replace(/[\d.,]+ ETB/g, "…") : noMoney_(v[k]);
+    });
+    return o;
+  }
+  return v;
+}
+
 /* ---------- Staff accounts & sign in ----------
- * The owner signs in with user name "owner" and the ADMIN_PASSWORD script property.
+ * The admin signs in with user name "admin" and the ADMIN_PASSWORD script property ("owner" still works: that was its name before).
  * The owner creates the other staff accounts on the admin page (Staff). They are kept in the
  * script properties (not in the sheet), with salted password hashes only. */
 function staffList_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("STAFF") || "[]"); } catch (err) { return []; }
+  const props = PropertiesService.getScriptProperties();
+  let list = [];
+  try { list = JSON.parse(props.getProperty("STAFF") || "[]"); } catch (err) { return []; }
+  // Once: accounts made as "Owner: everything" before the rename become admin accounts
+  if (props.getProperty("STAFF_ROLES_V2") !== "1") {
+    list.forEach(s => { if (s.role === "owner") s.role = "admin"; });
+    props.setProperty("STAFF", JSON.stringify(list));
+    props.setProperty("STAFF_ROLES_V2", "1");
+  }
+  return list;
 }
+// role: what the person can do (a built-in role); custom: the manager's own role name for it, if any.
+// Archived (left or fired) and waiting-for-approval accounts are not active, so no work screen lists them.
 function publicStaff_() {
-  return staffList_().map(s => ({ user: s.user, name: s.name, role: s.role, active: s.active !== false }));
+  const roles = customRoles_();
+  return staffList_().map(s => {
+    const c = s.custom ? roles.filter(r => r.key === s.custom)[0] : null;
+    return { user: s.user, name: s.name, role: s.role, custom: c ? c.key : "", title: c ? c.name : "", active: s.active !== false && !s.archived && !s.pending,
+      email: s.email || "", phone: s.phone || "", pending: !!s.pending, wantRole: s.wantRole || "", registered: s.registered || "",
+      archived: !!s.archived, archivedAt: s.archivedAt || "", archivedBy: s.archivedBy || "", archiveNote: s.archiveNote || "",
+      salary: s.salary || 0, hired: s.hired || "" };
+  });
+}
+function salaryOf_(v) {
+  const n = Number(String(v).replace(/[, ]/g, ""));
+  if (isNaN(n) || n < 0 || n > 10000000) throw new Error("SALARY_NEEDED");
+  return Math.round(n * 100) / 100;
+}
+function dayOf_(v) {
+  const d = String(v || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error("Please enter a date.");
+  return d;
 }
 function hash_(salt, password) {
   let h = salt + "|" + password;
@@ -266,13 +367,15 @@ function login_(data) {
   const failKey = "fails:" + user;
   if (Number(cache.get(failKey) || 0) >= 8 || Number(cache.get("fails") || 0) >= 40) throw new Error("LOCKED");
   let who = null;
-  if (user === "owner") {
+  if (user === "admin" || user === "owner") {
     const real = PropertiesService.getScriptProperties().getProperty("ADMIN_PASSWORD");
     if (!real) throw new Error("NO_PASSWORD");
-    if (password === real) who = { user: "owner", name: "Owner", role: "owner" };
+    if (password === real) who = { user: "admin", name: "Admin", role: "admin", builtin: true };
   } else {
-    const s = staffList_().filter(x => x.user === user && x.active !== false)[0];
-    if (s && hash_(s.salt, password) === s.hash) who = { user: s.user, name: s.name, role: s.role };
+    const all = staffList_().filter(x => x.user === user || (x.email && x.email === user))[0];
+    if (all && all.pending && hash_(all.salt, password) === all.hash) throw new Error("PENDING_APPROVAL");
+    const s = all && all.active !== false && !all.archived && !all.pending ? all : null;
+    if (s && hash_(s.salt, password) === s.hash) who = { user: s.user, name: s.name, role: s.role, title: titleOf_(s) };
   }
   if (!who) {
     cache.put(failKey, String(Number(cache.get(failKey) || 0) + 1), 900);
@@ -281,7 +384,7 @@ function login_(data) {
   }
   const token = Utilities.getUuid();
   cache.put("sess:" + token, JSON.stringify(who), 21600); // 6 hours, renewed while in use
-  return { token: token, name: who.name, role: who.role, user: who.user };
+  return { token: token, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "manager" ? managerOffViews_() : [] };
 }
 
 function session_(token) {
@@ -289,21 +392,26 @@ function session_(token) {
   const raw = token && cache.get("sess:" + token);
   if (!raw) throw new Error("SESSION_EXPIRED");
   const who = JSON.parse(raw);
-  if (who.user !== "owner") { // a deactivated account or a changed role takes effect at once
+  // a session from before the rename: the built-in account was user "owner" with role "owner"
+  if (who.user === "owner" && !who.builtin) { who.user = "admin"; who.name = "Admin"; who.role = "admin"; who.builtin = true; }
+  if (!who.builtin) { // a deactivated account or a changed role takes effect at once
     const s = staffList_().filter(x => x.user === who.user)[0];
-    if (!s || s.active === false) { cache.remove("sess:" + token); throw new Error("SESSION_EXPIRED"); }
-    who.role = s.role; who.name = s.name;
+    if (!s || s.active === false || s.archived || s.pending) { cache.remove("sess:" + token); throw new Error("SESSION_EXPIRED"); }
+    who.role = s.role; who.name = s.name; who.title = titleOf_(s);
   }
   cache.put("sess:" + token, JSON.stringify(who), 21600);
   return who;
 }
 
-function saveStaff_(data) {
+function saveStaff_(data, who) {
   const user = String(data.user || "").trim().toLowerCase();
-  if (!/^[a-z0-9._-]{2,30}$/.test(user) || user === "owner") throw new Error("User name: 2 to 30 letters or digits, no spaces (and not \"owner\").");
+  if (!/^[a-z0-9._-]{2,30}$/.test(user) || user === "owner" || user === "admin") throw new Error("User name: 2 to 30 letters or digits, no spaces (and not \"admin\" or \"owner\").");
   const name = String(data.name || "").trim().slice(0, 60);
   if (!name) throw new Error("Please enter the person's name.");
-  const role = ROLES.indexOf(data.role) >= 0 ? data.role : "reception";
+  const rr = roleOf_(data.role || "reception"), role = rr.role;
+  const manager = who && who.role === "manager";
+  if (manager && TEAM_ROLES.indexOf(role) < 0) throw new Error("MANAGER_ROLES");
+  const email = cleanEmail_(data.email);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -315,8 +423,17 @@ function saveStaff_(data) {
       list.push(s);
     } else if (data.isNew) {
       throw new Error("That user name is already taken.");
+    } else if (manager && TEAM_ROLES.indexOf(s.role) < 0) {
+      throw new Error("MANAGER_ROLES"); // the manager can't change admin, owner or manager accounts
     }
-    s.name = name; s.role = role; s.active = data.active !== false;
+    if (email && list.some(x => x !== s && x.email === email)) throw new Error("EMAIL_TAKEN");
+    s.name = name; s.role = role; s.custom = rr.custom; s.email = email; s.phone = String(data.phone || "").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
+    // Monthly salary (ETB) and hiring date: filled in on hiring; the owner sees what to pay each month
+    if (data.salary !== undefined && data.salary !== "") s.salary = salaryOf_(data.salary);
+    if (data.hired) s.hired = dayOf_(data.hired);
+    if (!s.hired) s.hired = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+    if (data.isNew && manager && !(s.salary > 0)) throw new Error("SALARY_NEEDED");
+    if (!s.archived && !s.pending) s.active = data.active !== false;
     if (data.password) {
       if (String(data.password).length < 8) throw new Error("The password must be at least 8 characters.");
       s.salt = Utilities.getUuid();
@@ -327,6 +444,233 @@ function saveStaff_(data) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// One tap on the Staff screen: an account can sign in, or not. A deactivated person is signed out at their next step
+// (session_ checks it). The manager can do this only for the team roles, never for admin, owner or manager accounts.
+function setStaffActive_(data, who) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    const s = list.filter(x => x.user === String(data.user || "").trim().toLowerCase())[0];
+    if (!s) throw new Error("No such account");
+    if (who.role === "manager" && TEAM_ROLES.indexOf(s.role) < 0) throw new Error("MANAGER_ROLES");
+    if (s.user === who.user) throw new Error("STAFF_SELF");
+    if (s.archived || s.pending) throw new Error("STAFF_STATE");
+    s.active = !!data.active;
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- Roles made by the manager (or the admin) ----------
+ * A role of their own, with its name ("Head waiter", "Night guard"…), works like one of the built-in roles: it gets
+ * the same screens. Kept in the script properties as [{ key, name, am, base }]. The staff record keeps the built-in
+ * role (s.role) and the key of the role's own name (s.custom). */
+function customRoles_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("CUSTOM_ROLES") || "[]") || []; } catch (err) { return []; }
+}
+function titleOf_(s) {
+  const c = s.custom ? customRoles_().filter(r => r.key === s.custom)[0] : null;
+  return c ? c.name : "";
+}
+// A role value from the admin page: a built-in role, or the key of a role of their own
+function roleOf_(value) {
+  const v = String(value || "");
+  if (ROLES.indexOf(v) >= 0) return { role: v, custom: "" };
+  const c = customRoles_().filter(r => r.key === v)[0];
+  if (!c) throw new Error("ROLE_UNKNOWN");
+  return { role: c.base, custom: c.key };
+}
+function saveRole_(data, who) {
+  const name = safe_(String(data.name || "").trim().slice(0, 40));
+  if (!name) throw new Error("ROLE_NAME");
+  const base = String(data.base || "");
+  if (ROLES.indexOf(base) < 0 || base === "admin") throw new Error("ROLE_BASE");
+  if (who.role === "manager" && TEAM_ROLES.indexOf(base) < 0) throw new Error("MANAGER_ROLES");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const roles = customRoles_();
+    let r = data.key ? roles.filter(x => x.key === data.key)[0] : null;
+    if (data.key && !r) throw new Error("ROLE_UNKNOWN");
+    if (roles.some(x => x !== r && x.name.toLowerCase() === name.toLowerCase())) throw new Error("ROLE_SAME");
+    if (r && who.role === "manager" && TEAM_ROLES.indexOf(r.base) < 0) throw new Error("MANAGER_ROLES");
+    if (!r) { r = { key: "c" + Utilities.getUuid().replace(/-/g, "").slice(0, 8) }; roles.push(r); }
+    r.name = name; r.am = safe_(String(data.am || "").trim().slice(0, 40)); r.base = base;
+    const props = PropertiesService.getScriptProperties();
+    props.setProperty("CUSTOM_ROLES", JSON.stringify(roles));
+    // the people with this role get what the new base role can do
+    const list = staffList_();
+    list.forEach(x => { if (x.custom === r.key) x.role = base; });
+    props.setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deleteRole_(data, who) {
+  const roles = customRoles_();
+  const r = roles.filter(x => x.key === data.key)[0];
+  if (!r) throw new Error("ROLE_UNKNOWN");
+  if (who.role === "manager" && TEAM_ROLES.indexOf(r.base) < 0) throw new Error("MANAGER_ROLES");
+  if (staffList_().some(x => x.custom === r.key && !x.archived)) throw new Error("ROLE_IN_USE");
+  PropertiesService.getScriptProperties().setProperty("CUSTOM_ROLES", JSON.stringify(roles.filter(x => x !== r)));
+}
+
+/* ---------- A new employee registers; the general manager (or the admin) approves ---------- */
+const cleanEmail_ = v => {
+  const e = String(v || "").trim().toLowerCase().slice(0, 120);
+  if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error("EMAIL_BAD");
+  return e;
+};
+function register_(data) {
+  if (data.website) return; // filled by robots only
+  const cache = CacheService.getScriptCache();
+  if (Number(cache.get("registers") || 0) >= 20) throw new Error("TOO_MANY");
+  const user = String(data.user || "").trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,30}$/.test(user) || user === "owner" || user === "admin") throw new Error("REG_USER");
+  const name = safe_(String(data.name || "").trim().slice(0, 60));
+  if (!name) throw new Error("REG_NAME");
+  const email = cleanEmail_(data.email);
+  if (!email) throw new Error("EMAIL_BAD");
+  if (String(data.password || "").length < 8) throw new Error("REG_PASSWORD");
+  // the job they ask for: a team role or a role of the manager's own; the manager decides in the end
+  let want = "";
+  try { const rr = roleOf_(data.role); if (TEAM_ROLES.indexOf(rr.role) >= 0) want = rr.custom || rr.role; } catch (err) {}
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    if (list.some(x => x.user === user)) throw new Error("REG_TAKEN");
+    if (list.some(x => x.email === email)) throw new Error("EMAIL_TAKEN");
+    const salt = Utilities.getUuid();
+    list.push({ user: user, name: name, role: "waiter", custom: "", email: email, phone: String(data.phone || "").replace(/[^\d+ ]/g, "").trim().slice(0, 20),
+      active: false, pending: true, wantRole: want, registered: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"),
+      salt: salt, hash: hash_(salt, String(data.password)) });
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+  cache.put("registers", String(Number(cache.get("registers") || 0) + 1), 3600);
+  try {
+    MailApp.sendEmail({ to: NOTIFY_EMAIL || Session.getEffectiveUser().getEmail(), name: "Selam Village Families",
+      subject: "New employee registration: " + name,
+      body: name + " (" + user + ", " + email + ") registered on the staff page and is waiting for approval.\n\nOpen " + adminUrl_() + " → Staff to approve them." });
+  } catch (err) {}
+}
+function approveStaff_(data, who) {
+  const rr = roleOf_(data.role);
+  if (who.role === "manager" && TEAM_ROLES.indexOf(rr.role) < 0) throw new Error("MANAGER_ROLES");
+  let s;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    s = list.filter(x => x.user === data.user && x.pending)[0];
+    if (!s) throw new Error("No such account");
+    s.role = rr.role; s.custom = rr.custom; s.pending = false; s.active = true;
+    if (data.salary !== undefined && data.salary !== "") s.salary = salaryOf_(data.salary);
+    if (who.role === "manager" && !(s.salary > 0)) throw new Error("SALARY_NEEDED");
+    s.hired = data.hired ? dayOf_(data.hired) : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+    s.approvedBy = who.name; s.approvedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+  if (s.email) try {
+    MailApp.sendEmail({ to: s.email, name: "Selam Village Families", subject: "Your Selam Village account is ready",
+      body: "Hello " + s.name + ",\n\nYour account was approved. Sign in with your user name \"" + s.user + "\" and your password at:\n" + adminUrl_() +
+        "\n\nሰላም " + s.name + "፣ መለያዎ ጸድቋል። በተጠቃሚ ስምዎ እና በይለፍ ቃልዎ ይግቡ።" });
+  } catch (err) {}
+}
+function refuseStaff_(data, who) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    const s = list.filter(x => x.user === data.user && x.pending)[0];
+    if (!s) throw new Error("No such account");
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list.filter(x => x !== s)));
+  } finally {
+    lock.releaseLock();
+  }
+}
+// Left or fired: off the regular list, into the archive (nothing is deleted; the user name stays taken). Restore brings them back.
+function archiveStaff_(data, who, archive) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    const s = list.filter(x => x.user === data.user && !x.pending)[0];
+    if (!s) throw new Error("No such account");
+    if (who.role === "manager" && TEAM_ROLES.indexOf(s.role) < 0) throw new Error("MANAGER_ROLES");
+    if (s.user === who.user) throw new Error("STAFF_SELF");
+    if (archive) {
+      s.archived = true; s.active = false; s.archivedBy = who.name; s.archiveNote = safe_(String(data.note || "").trim().slice(0, 200));
+      s.archivedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+    } else {
+      s.archived = false; s.active = true; s.archivedAt = ""; s.archivedBy = ""; s.archiveNote = "";
+    }
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- Forgot password: a link by email (valid one hour, used once) ----------
+ * The link always points to the staff page set in the ADMIN_URL script property (never to an address sent by the
+ * browser). The answer is the same whether or not the account exists, so nobody can find out who works here. */
+function adminUrl_() {
+  return PropertiesService.getScriptProperties().getProperty("ADMIN_URL") || "https://solomonhailedereje.github.io/selam-village/admin.html";
+}
+function forgotPassword_(data) {
+  const q = String(data.who || "").trim().toLowerCase();
+  if (!q) throw new Error("FORGOT_EMPTY");
+  const cache = CacheService.getScriptCache();
+  if (Number(cache.get("forgot") || 0) >= 30) throw new Error("TOO_MANY");
+  cache.put("forgot", String(Number(cache.get("forgot") || 0) + 1), 3600);
+  const s = staffList_().filter(x => (x.user === q || (x.email && x.email === q)) && x.active !== false && !x.archived && !x.pending)[0];
+  if (!s || !s.email) return;
+  const perUser = "forgot:" + s.user;
+  if (Number(cache.get(perUser) || 0) >= 3) return;
+  cache.put(perUser, String(Number(cache.get(perUser) || 0) + 1), 3600);
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "");
+  cache.put("reset:" + token, s.user, 3600);
+  const link = adminUrl_() + "?reset=" + token;
+  MailApp.sendEmail({ to: s.email, name: "Selam Village Families", subject: "Reset your Selam Village password · የይለፍ ቃል መቀየሪያ",
+    body: "Hello " + s.name + ",\n\nSomeone (hopefully you) asked to reset the password of your Selam Village staff account (user name: " + s.user + ").\n" +
+      "Open this link within one hour to choose a new password:\n\n" + link + "\n\nIf you did not ask for this, ignore this email: your password stays the same.\n\n" +
+      "ሰላም " + s.name + "፣ አዲስ የይለፍ ቃል ለመምረጥ ይህንን ሊንክ በአንድ ሰዓት ውስጥ ይክፈቱ። እርስዎ ካልጠየቁ ይህንን ኢሜይል ችላ ይበሉ።",
+    htmlBody: "<p>Hello " + escHtml_(s.name) + ",</p><p>Someone (hopefully you) asked to reset the password of your Selam Village staff account (user name: <b>" + s.user + "</b>).</p>" +
+      "<p><a href=\"" + link + "\" style=\"background:#8a0303;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold\">Choose a new password</a></p>" +
+      "<p style=\"color:#666\">The link works for one hour, once. If you did not ask for this, ignore this email: your password stays the same.</p>" +
+      "<p style=\"color:#666\">አዲስ የይለፍ ቃል ለመምረጥ ከላይ ያለውን ቁልፍ በአንድ ሰዓት ውስጥ ይጫኑ። እርስዎ ካልጠየቁ ይህንን ኢሜይል ችላ ይበሉ።</p>" });
+}
+const escHtml_ = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function resetPassword_(data) {
+  const cache = CacheService.getScriptCache();
+  const token = String(data.token || "").replace(/[^a-f0-9]/gi, "");
+  const user = token && cache.get("reset:" + token);
+  if (!user) throw new Error("RESET_EXPIRED");
+  if (data.check) return { user: user }; // the page asks whether the link still works before showing the form
+  if (String(data.password || "").length < 8) throw new Error("REG_PASSWORD");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = staffList_();
+    const s = list.filter(x => x.user === user && !x.archived && !x.pending)[0];
+    if (!s) throw new Error("RESET_EXPIRED");
+    s.salt = Utilities.getUuid();
+    s.hash = hash_(s.salt, String(data.password));
+    PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
+  } finally {
+    lock.releaseLock();
+  }
+  cache.remove("reset:" + token);
+  cache.remove("fails:" + user);
+  return { user: user };
 }
 
 function dashboard_(daysWanted) {
@@ -396,6 +740,7 @@ function dashboard_(daysWanted) {
     orders: { perDay: keys.map(k => Object.assign({ day: k }, orderDays[k])), byType, statuses, waiting },
     rooms: roomStats_(keys),
     food: foodStats_(keys),
+    floor: floorStats_(keys),
   };
 }
 
@@ -430,6 +775,15 @@ function setStatus_(data, who) {
   t.sheet.getRange(row, col).setValue(safe_(String(data.status || "New").slice(0, 40)));
 }
 
+// What one serving takes from the stock: [{ id, qty }]. Older dishes have one stock item ("Stock item" / "Stock per serving").
+function recipeOf_(json, stockId, stockQty) {
+  let list = [];
+  try { list = JSON.parse(String(json || "[]")); } catch (err) {}
+  list = (Array.isArray(list) ? list : []).filter(l => l && /^[\w-]{2,20}$/.test(String(l.id)) && Number(l.qty) > 0)
+    .map(l => ({ id: String(l.id), qty: Math.round(Number(l.qty) * 1000) / 1000 }));
+  if (!list.length && String(stockId || "").trim()) list = [{ id: String(stockId).trim(), qty: Number(stockQty) > 0 ? Number(stockQty) : 1 }];
+  return list;
+}
 function readMenu_(publicOnly) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(MENU_SHEET);
   let items = [];
@@ -441,6 +795,12 @@ function readMenu_(publicOnly) {
       show: !(r[7] === false || /^(false|no|0)$/i.test(String(r[7]).trim())),
       id: String(r[8] || "").trim(), price: r[9] === "" || r[9] == null ? "" : Number(r[9]) || 0,
       order: r[10] === true || /^(true|yes|1)$/i.test(String(r[10]).trim()),
+      // where the dish is made (kitchen, bar or butcher); bar dishes go to the bar unless set otherwise
+      station: STATIONS.indexOf(String(r[11]).trim()) >= 0 ? String(r[11]).trim() : String(r[0]).trim().toLowerCase() === "bar" ? "bar" : "kitchen",
+      byKg: r[12] === true || /^(true|yes|1)$/i.test(String(r[12]).trim()), // price is per kilo, ordered in 0.5 kg steps
+      meat: MEATS.indexOf(String(r[13]).trim()) >= 0 ? String(r[13]).trim() : "",
+      stockId: String(r[14] || "").trim(), stockQty: Number(r[15]) > 0 ? Number(r[15]) : 1,
+      recipe: recipeOf_(r[16], r[14], r[15]),
     })).filter(it => (it.nameEn || it.nameAm) && MENU_CATEGORIES.indexOf(it.cat) >= 0);
     if (publicOnly) items = items.filter(it => it.show);
   }
@@ -456,7 +816,11 @@ function publicMenu_() {
   const withNow = m => { m.ordering = Object.assign({}, m.ordering, foodNow_(m.ordering)); m.ordering.open = m.ordering.openNow; return m; };
   if (hit) return withNow(JSON.parse(hit));
   const menu = Object.assign({ ok: true }, readMenu_(true));
-  menu.items.forEach(it => { it.vegan = isVegan_(it); });
+  menu.items.forEach(it => {
+    it.vegan = isVegan_(it);
+    if (it.byKg) it.order = false; // sold by the kilo: ordered at the restaurant, not online (yet)
+    delete it.station; delete it.meat; delete it.stockId; delete it.stockQty; delete it.recipe;
+  });
   if (!pricesShown_().menu) { // menu prices hidden: no prices, and so no online ordering
     menu.items.forEach(it => { it.price = ""; });
     menu.ordering = Object.assign({}, menu.ordering, { open: false });
@@ -466,6 +830,11 @@ function publicMenu_() {
   return withNow(menu);
 }
 
+// The three stock columns of a dish: first stock item, its quantity (kept for older sheets), and the whole recipe
+function recipeCols_(it) {
+  const list = Array.isArray(it.recipe) ? recipeOf_(JSON.stringify(it.recipe), "", "") : recipeOf_("", it.stockId, it.stockQty);
+  return list.length ? [list[0].id, list[0].qty, JSON.stringify(list)] : ["", "", ""];
+}
 function saveMenu_(data) {
   const items = Array.isArray(data.items) ? data.items.slice(0, 400) : null;
   if (!items) throw new Error("No menu");
@@ -475,7 +844,9 @@ function saveMenu_(data) {
     .map(it => [it.cat, str(it.nameEn, 120), str(it.nameAm, 120), str(it.descEn, 1000), str(it.descAm, 1000),
       MENU_TAGS.indexOf(it.tag) >= 0 ? it.tag : "", str(it.photo, 500), it.show !== false,
       /^[\w-]{2,20}$/.test(String(it.id || "")) ? String(it.id) : "d" + Utilities.getUuid().replace(/-/g, "").slice(0, 8),
-      it.price === "" || it.price == null || isNaN(Number(it.price)) ? "" : Math.max(0, Math.round(Number(it.price))), it.order === true]);
+      it.price === "" || it.price == null || isNaN(Number(it.price)) ? "" : Math.max(0, Math.round(Number(it.price))), it.order === true,
+      STATIONS.indexOf(it.station) >= 0 ? it.station : it.cat === "bar" ? "bar" : "kitchen", it.byKg === true,
+      MEATS.indexOf(it.meat) >= 0 ? it.meat : ""].concat(recipeCols_(it)));
   const covers = {};
   MENU_CATEGORIES.forEach(c => { if (data.covers && data.covers[c]) covers[c] = String(data.covers[c]).slice(0, 500); });
 
@@ -489,6 +860,7 @@ function saveMenu_(data) {
       sheet.getRange(2, 1, rows.length, MENU_HEADERS.length).setValues(rows);
       sheet.getRange(2, 8, rows.length, 1).insertCheckboxes();
       sheet.getRange(2, 11, rows.length, 1).insertCheckboxes();
+      sheet.getRange(2, 13, rows.length, 1).insertCheckboxes();
     }
     PropertiesService.getScriptProperties().setProperty("MENU_COVERS", JSON.stringify(covers));
     CacheService.getScriptCache().remove("menu");
@@ -548,6 +920,25 @@ function safe_(v) {
 }
 
 // Keeps typed text exactly as typed: phone numbers keep their leading 0, dates and numbers stay text
+// Ethiopian time (Amharic texts): the day starts at 6 in the morning — 06:00 = 12 ሰዓት, 14:00 = ከሰዓት በኋላ 8 ሰዓት
+function etTime_(s) {
+  return String(s || "").replace(/\b(\d{1,2}):(\d{2})\b/g, (_, hh, mm) => {
+    const h = Number(hh) % 24, e = ((h - 6) % 12 + 12) % 12 || 12;
+    const part = h >= 6 && h < 12 ? "ጠዋት" : h >= 12 && h < 18 ? "ከሰዓት በኋላ" : h >= 18 ? "ማታ" : "ሌሊት";
+    return part + " " + e + (mm !== "00" ? ":" + mm : "") + " ሰዓት";
+  });
+}
+// Ethiopian calendar (Amharic texts): "2026-12-04" → "ኅዳር 25, 2019 ዓ.ም."
+function etDate_(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso || "");
+  const fl = Math.floor, y = +m[1], mo = +m[2], d = +m[3], a = fl((14 - mo) / 12), y2 = y + 4800 - a, m2 = mo + 12 * a - 3;
+  const j = d + fl((153 * m2 + 2) / 5) + 365 * y2 + fl(y2 / 4) - fl(y2 / 100) + fl(y2 / 400) - 32045, E = 1723856;
+  const r = (j - E) % 1461, n = (r % 365) + 365 * fl(r / 1460);
+  const ey = 4 * fl((j - E) / 1461) + fl(r / 365) - fl(r / 1460), em = fl(n / 30) + 1, ed = (n % 30) + 1;
+  const M = ["መስከረም", "ጥቅምት", "ኅዳር", "ታኅሣሥ", "ጥር", "የካቲት", "መጋቢት", "ሚያዝያ", "ግንቦት", "ሰኔ", "ሐምሌ", "ነሐሴ", "ጳጉሜ"];
+  return M[em - 1] + " " + ed + ", " + ey + " ዓ.ም.";
+}
 function text_(v) {
   return typeof v === "string" && v !== "" ? "'" + v : v;
 }
@@ -807,7 +1198,7 @@ function appendHistory_(t, i, line) {
   const old = String(t.rows[i][hc] || "");
   const next = (old ? old + "\n" : "") + line;
   t.rows[i][hc] = next;
-  t.sheet.getRange(i + 2, hc + 1).setValue(next);
+  t.sheet.getRange((t.first || 2) + i, hc + 1).setValue(next); // t.first: tables read from a later row (only the recent ones)
 }
 
 function setCells_(t, i, values) {
@@ -817,7 +1208,7 @@ function setCells_(t, i, values) {
     const v = values[h];
     const out = v instanceof Date || typeof v === "number" ? v : text_(String(v));
     t.rows[i][c] = v;
-    t.sheet.getRange(i + 2, c + 1).setValue(out);
+    t.sheet.getRange((t.first || 2) + i, c + 1).setValue(out);
   });
 }
 
@@ -1012,6 +1403,7 @@ function settlePayment_(code) {
 function telebirrNotify_(data) {
   try {
     const ref = String((data && (data.merch_order_id || (data.biz_content && data.biz_content.merch_order_id))) || "");
+    if (/^TP/.test(ref)) { tablePayStatus_(ref); return json_({ code: "0", msg: "success" }); } // telebirr at the table (Floor.gs)
     if (ref) {
       const t = resTable_();
       const iRef = t.headers.indexOf("Payment ref"), iC = t.headers.indexOf("Code");
@@ -1099,7 +1491,7 @@ function setResStatus_(data, who) {
     const i = findRes_(t, data.code);
     const current = String(t.rows[i][t.headers.indexOf("Status")]);
     // Once a booking is confirmed (or the guest is in), only the owner can cancel it
-    if (status === "Cancelled" && ["Confirmed", "Checked in", "Checked out"].indexOf(current) >= 0 && who.role !== "owner") throw new Error("OWNER_CANCEL");
+    if (status === "Cancelled" && ["Confirmed", "Checked in", "Checked out"].indexOf(current) >= 0 && who.role !== "admin") throw new Error("OWNER_CANCEL");
     const values = { Status: status, "Hold until": "" };
     if (data.roomNumber != null) values["Room number"] = String(data.roomNumber).trim().slice(0, 40);
     if (data.paid != null && data.paid !== "") values.Paid = Number(data.paid) || 0;
@@ -1137,8 +1529,8 @@ function sendQr_(data, who, res) {
     subject: "ሰላም ቪሌጅ፤ ክፍልዎ ተረጋግጧል (" + res.Code + ")",
     hello: "ጤና ይስጥልኝ " + res["Full name"] + "፣",
     intro: "ክፍልዎ ተረጋግጧል። ሲደርሱ ይህንን QR ኮድ ለእንግዳ መቀበያ ያሳዩ (በስልክዎ ወይም በታተመ ወረቀት)።",
-    rows: [["የማስያዣ ኮድ", res.Code], ["ጥቅል", day ? "የቀን ጥቅል (" + s.dayHours + ")" : "የአዳር ጥቅል"],
-      [day ? "ቀን" : "መግቢያ", res["Check in"] + (day ? "" : " · " + s.checkIn)], [day ? "" : "መውጫ", day ? "" : res["Check out"] + " · " + s.checkOut],
+    rows: [["የማስያዣ ኮድ", res.Code], ["ጥቅል", day ? "የቀን ጥቅል (" + etTime_(s.dayHours) + ")" : "የአዳር ጥቅል"],
+      [day ? "ቀን" : "መግቢያ", etDate_(res["Check in"]) + (day ? "" : " · " + etTime_(s.checkIn) + " ጀምሮ")], [day ? "" : "መውጫ", day ? "" : etDate_(res["Check out"]) + " · እስከ " + etTime_(s.checkOut)],
       ["ክፍል", res["Room number"] ? "ቁ. " + res["Room number"] : ""], ["እንግዶች", res.Guests],
       ["ዋጋ", showPrice ? money(res.Price) : ""], ["የተከፈለ", money(res.Paid) + (res.Paid && res.Payment === "telebirr" ? " (ቴሌብር)" : "")]],
     contact: "ለማንኛውም ጥያቄ ይደውሉልን፤ " + BUSINESS_PHONE, bye: "ከሰላምታ ጋር፣ ሰላም ቪሌጅ",
@@ -1245,7 +1637,7 @@ function translate_(data) {
  * ==================================================================== */
 const FOOD_SHEET = "Food orders";
 const FOOD_HEADERS = ["Received", "Status", "Code", "Type", "Name", "Phone", "Address", "Table", "Items", "Items data",
-  "Subtotal", "Delivery fee", "Total", "Payment", "Paid", "Payment ref", "Hold until", "Notes", "Language", "Handled by", "History"];
+  "Subtotal", "Delivery fee", "Total", "Payment", "Paid", "Payment ref", "Hold until", "Notes", "Language", "Handled by", "History", "Stock"];
 const FOOD_STATUSES = ["Awaiting payment", "New", "Preparing", "Ready", "Out for delivery", "Completed", "Rejected", "Cancelled"];
 const FOOD_TYPES = { pickup: "Pickup", delivery: "Delivery", dinein: "Dine-in" };
 
@@ -1309,7 +1701,7 @@ function setSoldOut_(data) {
 }
 
 function foodTable_() {
-  sheet_(FOOD_SHEET, FOOD_HEADERS);
+  ensureCols_(sheet_(FOOD_SHEET, FOOD_HEADERS), FOOD_HEADERS);
   const t = readTable_(FOOD_SHEET);
   return { sheet: t.sheet, headers: t.headers, rows: t.rows };
 }
@@ -1318,7 +1710,7 @@ function foodObj_(t, i) {
   const o = resObj_(t.headers, t.rows[i], i + 2);
   delete o.hasDoc;
   try { o.items = JSON.parse(o["Items data"] || "[]"); } catch (err) { o.items = []; }
-  delete o["Items data"];
+  delete o["Items data"]; delete o.Stock;
   return o;
 }
 
@@ -1346,7 +1738,7 @@ function webFoodOrder_(data) {
     const it = menu.items.filter(m => m.id === String(x.id))[0];
     const qty = Math.min(50, Math.max(0, Math.round(Number(x.qty) || 0)));
     if (!it || !qty) return;
-    if (!it.order || it.price === "" || sold.indexOf(it.id) >= 0) throw new Error("UNAVAILABLE:" + (it.nameEn || it.nameAm));
+    if (!it.order || it.byKg || it.price === "" || sold.indexOf(it.id) >= 0) throw new Error("UNAVAILABLE:" + (it.nameEn || it.nameAm));
     if (now.veganOnly && !isVegan_(it)) throw new Error("VEGAN_ONLY:" + (it.nameEn || it.nameAm));
     lines.push({ id: it.id, en: it.nameEn, am: it.nameAm, qty: qty, price: it.price, sum: qty * it.price });
   });
@@ -1376,7 +1768,9 @@ function webFoodOrder_(data) {
       History: stamp_("customer", "Ordered online" + (payOnline ? ", paying with telebirr" : "")),
     };
     t.sheet.appendRow(resRow_(t, values));
-    order = foodObj_(foodTable_(), t.rows.length);
+    const f = foodTable_();
+    order = foodObj_(f, t.rows.length);
+    if (!payOnline) foodStock_(f, t.rows.length, -1, "customer"); // drinks etc. linked to stock (Floor.gs)
     if (payOnline) {
       const site = String(o.site || "").replace(/[?#].*$/, "").replace(/[^/]*$/, "");
       const back = site + "order.html?code=" + encodeURIComponent(code);
@@ -1442,6 +1836,7 @@ function settleFoodPayment_(code) {
       const amount = Number(q.amount || total);
       const short = amount + 0.01 < total;
       setCells_(t, i, { Status: "New", Paid: amount, "Hold until": "" });
+      foodStock_(t, i, -1, "telebirr");
       appendHistory_(t, i, stamp_("telebirr", "Paid " + amount + " ETB" + (q.transId ? " (transaction " + q.transId + ")" : "") +
         (short ? ". LESS than the total of " + total + " ETB: check before cooking" : "")));
     } else {
@@ -1492,11 +1887,12 @@ function setFoodStatus_(data, who) {
     const i = findRes_(t, data.code);
     const current = String(t.rows[i][t.headers.indexOf("Status")]);
     if (status === "Rejected" && current !== "New") throw new Error("Only new orders can be rejected.");
-    if (status === "Cancelled" && who.role !== "owner") throw new Error("OWNER_CANCEL");
+    if (status === "Cancelled" && who.role !== "admin") throw new Error("OWNER_CANCEL");
     const values = { Status: status, "Handled by": who.name };
     const payment = String(t.rows[i][t.headers.indexOf("Payment")]);
     if (status === "Completed" && payment !== "telebirr" && !t.rows[i][t.headers.indexOf("Paid")]) values.Paid = Number(t.rows[i][t.headers.indexOf("Total")]) || 0;
     setCells_(t, i, values);
+    if (status === "Rejected" || status === "Cancelled") foodStock_(t, i, +1, who.name); // give back the stock taken for it
     const reason = String(data.reason || "").trim().slice(0, 200);
     appendHistory_(t, i, stamp_(who.name, status + (reason ? ": " + reason : "")));
     return foodObj_(t, i);
@@ -1539,4 +1935,115 @@ function foodStats_(keys) {
   const pairs = (o, n) => Object.keys(o).map(k => [k, o[k]]).sort((a, b) => b[1] - a[1]).slice(0, n || 10);
   return { orders, value, rejected, avgReadyMinutes: timed ? Math.round(minutes / timed) : null, perDay,
     topDishes: pairs(dishes, 10), byType: pairs(byType), byPayment: pairs(byPayment) };
+}
+
+
+/* ======================================================================
+ * Guest reviews: written on the website (home page), shown there once a staff member publishes them.
+ * New reviews wait as "New" so spam or abuse never reaches the website. Staff can reply; the reply is shown too.
+ * ==================================================================== */
+const REVIEW_SHEET = "Reviews";
+const REVIEW_HEADERS = ["ID", "Received", "Status", "Name", "Rating", "Visit", "Review", "Email", "Language", "Reply", "History"];
+const REVIEW_VISITS = ["Restaurant", "Rooms", "Halls & events", "Catering", "Meat supply"];
+const REVIEW_STATUSES = ["New", "Published", "Hidden"];
+
+function reviewTable_() {
+  sheet_(REVIEW_SHEET, REVIEW_HEADERS);
+  return readTable_(REVIEW_SHEET);
+}
+function reviewObj_(t, i, withPrivate) {
+  const r = t.rows[i], h = n => r[t.headers.indexOf(n)];
+  const d = h("Received");
+  const o = { id: String(h("ID")), date: d instanceof Date ? Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd") : String(d).slice(0, 10),
+    name: String(h("Name")).replace(/^'/, ""), rating: Number(h("Rating")) || 0, visit: String(h("Visit")),
+    text: String(h("Review")).replace(/^'/, ""), reply: String(h("Reply") || "").replace(/^'/, ""), lang: String(h("Language")) };
+  if (withPrivate) { o.status = String(h("Status")); o.email = String(h("Email")).replace(/^'/, ""); o.history = String(h("History") || ""); }
+  return o;
+}
+
+function webReview_(data) {
+  if (data.website) return { ok: true }; // spam trap filled in: ignore silently
+  const clip = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+  const name = clip(data.name, 60), text = String(data.text == null ? "" : data.text).trim().slice(0, 1500);
+  const rating = Math.round(Number(data.rating));
+  const email = clip(data.email, 120);
+  if (!name) throw new Error("REVIEW_NAME");
+  if (!(rating >= 1 && rating <= 5)) throw new Error("REVIEW_RATING");
+  if (text.length < 10) throw new Error("REVIEW_SHORT");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("REVIEW_EMAIL");
+  // at most 3 reviews an hour from the same browser
+  const cache = CacheService.getScriptCache(), key = "rv_" + clip(data.vid, 40);
+  if (data.vid) {
+    const n = Number(cache.get(key) || 0);
+    if (n >= 3) throw new Error("REVIEW_TOO_MANY");
+    cache.put(key, String(n + 1), 3600);
+  }
+  const visit = REVIEW_VISITS.indexOf(data.visit) >= 0 ? data.visit : "Restaurant";
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const t = reviewTable_();
+    const row = t.headers.map(h => ({ ID: "R" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase(), Received: new Date(), Status: "New",
+      Name: text_(name), Rating: rating, Visit: visit, Review: text_(text), Email: text_(email), Language: data.lang === "am" ? "Amharic" : "English",
+      Reply: "", History: "" })[h]);
+    t.sheet.appendRow(row);
+  } finally {
+    lock.releaseLock();
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    MailApp.sendEmail({ to: NOTIFY_EMAIL || Session.getEffectiveUser().getEmail(), name: "Selam Village website",
+      subject: "New review: " + "★".repeat(rating) + "☆".repeat(5 - rating) + " from " + name,
+      body: name + " (" + visit + ", " + rating + "/5):\n\n" + text + "\n\nIt is not on the website yet. Publish or hide it in the admin page under Reviews.\n\nAll reviews: " +
+        ss.getUrl() + "#gid=" + ss.getSheetByName(REVIEW_SHEET).getSheetId() });
+  } catch (err) { console.error(err); }
+  return { ok: true };
+}
+
+// For the website: published reviews, newest first, with the average
+function publicReviews_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get("public_reviews");
+  if (hit) return JSON.parse(hit);
+  const t = readTable_(REVIEW_SHEET);
+  const list = [];
+  if (t) t.rows.forEach((r, i) => { if (String(r[t.headers.indexOf("Status")]) === "Published") list.push(reviewObj_(t, i, false)); });
+  list.reverse();
+  const count = list.length;
+  const stars = [1, 2, 3, 4, 5].map(n => list.filter(x => x.rating === n).length);
+  const out = { ok: true, count: count, average: count ? Math.round(list.reduce((n, x) => n + x.rating, 0) / count * 10) / 10 : 0, stars: stars,
+    reviews: list.slice(0, 60).map(x => { delete x.lang; return x; }) };
+  cache.put("public_reviews", JSON.stringify(out), 300);
+  return out;
+}
+
+function listReviews_() {
+  const t = readTable_(REVIEW_SHEET);
+  if (!t) return [];
+  return t.rows.map((r, i) => reviewObj_(t, i, true)).reverse();
+}
+
+function setReview_(data, who) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const t = reviewTable_();
+    const i = t.rows.findIndex(r => String(r[0]) === String(data.id));
+    if (i < 0) throw new Error("NOT_FOUND");
+    const values = {}, notes = [];
+    if (data.status !== undefined) {
+      if (REVIEW_STATUSES.indexOf(data.status) < 0) throw new Error("Bad status");
+      values.Status = data.status; notes.push(data.status);
+    }
+    if (data.reply !== undefined) {
+      values.Reply = String(data.reply).trim().slice(0, 1000);
+      notes.push(values.Reply ? "Replied" : "Reply removed");
+    }
+    if (!notes.length) return;
+    setCells_(t, i, values);
+    appendHistory_(t, i, stamp_(who.name, notes.join(", ")));
+  } finally {
+    lock.releaseLock();
+  }
+  CacheService.getScriptCache().remove("public_reviews");
 }

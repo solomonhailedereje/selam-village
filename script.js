@@ -33,6 +33,7 @@
   const datePickers = [];
   document.querySelectorAll('input[type="date"]').forEach(input => {
     const todayEth = isoToEth(new Date().toISOString().slice(0, 10));
+    input.dataset.ethDone = "script"; // ethcal.js leaves this field to the picker below
     const wrap = document.createElement("div");
     wrap.className = "et-date";
     wrap.hidden = true;
@@ -74,6 +75,14 @@
   const AM = window.SELAM_AM || {};
   let lang = "en";
   const t = key => (lang === "am" ? AM[key] : EN[key]) ?? EN[key] ?? key;
+  // Ethiopian time for the Amharic pages: the day starts at 6 in the morning (06:00 = 12 ሰዓት, 14:00 = 8 ሰዓት)
+  const etTime = s => String(s || "").replace(/\b(\d{1,2}):(\d{2})\b/g, (_, hh, mm) => {
+    const h = +hh % 24, e = ((h - 6) % 12 + 12) % 12 || 12;
+    const part = h >= 6 && h < 12 ? "ጠዋት" : h >= 12 && h < 18 ? "ከሰዓት በኋላ" : h >= 18 ? "ማታ" : "ሌሊት";
+    return `${part} ${e}${mm !== "00" ? ":" + mm : ""} ሰዓት`;
+  });
+  // times as the visitor reads them: 24-hour clock in English, Ethiopian time in Amharic
+  const tm = s => (lang === "am" ? etTime(s) : String(s || ""));
 
   function setLang(next) {
     lang = next === "am" ? "am" : "en";
@@ -88,9 +97,12 @@
       if (am) p.syncFromInput();
     });
     document.querySelectorAll(".form-status").forEach(s => { if (s.dataset.key) s.textContent = t(s.dataset.key); });
+    if (window.EthCal) EthCal.refresh(); // dates on the page: the Ethiopian calendar in Amharic
     try { localStorage.setItem("selam-lang", lang); } catch (_) {}
+    document.dispatchEvent(new Event("selam:lang")); // parts drawn by script (room prices and hours) redraw in the new language
   }
   document.querySelectorAll(".lang-toggle button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+  if (window.EthCal) EthCal.auto(() => lang);
   let saved = null;
   try { saved = localStorage.getItem("selam-lang"); } catch (_) {}
   setLang(saved === "am" ? "am" : "en");
@@ -269,13 +281,16 @@
     const render = () => {
       const q = roomQuote;
       const stayDay = el.stay.value === "day";
+      // the night package includes the day of arrival, from the check-in time set by the hotel
+      const nf = document.getElementById("nightFrom");
+      if (nf && q && q.checkIn) nf.textContent = fill("pkg.nightCt", { h: tm(q.checkIn) });
       // Package cards: price and hours, and free rooms once dates are chosen (for the package being booked)
       document.querySelectorAll(".pkg-live[data-live]").forEach(p => {
         const ty = q && q.types[0];
         if (!ty) { p.textContent = ""; return; }
         const day = p.dataset.live === "day";
-        const price = day ? (ty.priceDay ? fill("av.cardDay", { p: fmt(ty.priceDay), h: q.dayHours }) : q.dayHours)
-          : (ty.priceNight ? fill("av.cardNight", { p: fmt(ty.priceNight), h: q.checkIn }) : fill("av.checkin", { h: q.checkIn }));
+        const price = day ? (ty.priceDay ? fill("av.cardDay", { p: fmt(ty.priceDay), h: tm(q.dayHours) }) : tm(q.dayHours))
+          : (ty.priceNight ? fill("av.cardNight", { p: fmt(ty.priceNight), h: tm(q.checkIn) }) : fill("av.checkin", { h: tm(q.checkIn) }));
         const mine = day === stayDay;
         const free = q.valid && mine ? (ty.free > 0 ? fill("av.cardFree", { n: ty.free }) : `<span class="none">${t("av.cardNone")}</span>`) : "";
         p.innerHTML = [price, free].filter(Boolean).join(" · ");
@@ -299,7 +314,7 @@
         return;
       }
       const total = ty.total * rooms;
-      const line = stayDay ? fill("av.day", { h: q.dayHours, p: fmt(ty.priceDay) }) : fill("av.nights", { n: q.nights, p: fmt(ty.priceNight) });
+      const line = stayDay ? fill("av.day", { h: tm(q.dayHours), p: fmt(ty.priceDay) }) : fill("av.nights", { n: q.nights, p: fmt(ty.priceNight) });
       box.className = "full avail";
       box.innerHTML = `<b>${fill("av.free", { n: ty.free })}</b><br>` +
         (total > 0 ? `${line}${rooms > 1 ? fill("av.rooms", { n: rooms }) : ""}<span class="total">${fill("av.total", { t: fmt(total) })}</span>` : t("av.ask"));
@@ -320,6 +335,7 @@
           .then(r => r.json()).then(q => { if (my === seq && q.ok) { roomQuote = q; render(); } }).catch(() => {});
       }, 250);
       render();
+      document.addEventListener("selam:lang", render);
     };
     ["stay", "checkin", "checkout", "rooms"].forEach(n => el[n].addEventListener("change", refresh));
     el.rooms.addEventListener("input", render);

@@ -7,6 +7,12 @@
   const code = (params.get("code") || "").toUpperCase();
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const both = (en, am) => `<span class="lang-en">${en}</span><span class="lang-am">${am}</span>`;
+  // Ethiopian time for the Amharic pages: the day starts at 6 in the morning (06:00 = 12 ሰዓት, 14:00 = 8 ሰዓት)
+  const etTime = s => String(s || "").replace(/\b(\d{1,2}):(\d{2})\b/g, (_, hh, mm) => {
+    const h = +hh % 24, e = ((h - 6) % 12 + 12) % 12 || 12;
+    const part = h >= 6 && h < 12 ? "ጠዋት" : h >= 12 && h < 18 ? "ከሰዓት በኋላ" : h >= 18 ? "ማታ" : "ሌሊት";
+    return `${part} ${e}${mm !== "00" ? ":" + mm : ""} ሰዓት`;
+  });
   const money = v => (v !== "" && v != null ? Number(v).toLocaleString("en-US") : "");
   let polls = 0, timer;
 
@@ -26,9 +32,9 @@
     const day = /day/i.test(b.stay || "");
     const details = [
       [both("Booking code", "የማስያዣ ኮድ"), esc(b.code)],
-      [both("Package", "ጥቅል"), day ? both(`Day package (${esc(b.dayHours)})`, `የቀን ጥቅል (${esc(b.dayHours)})`) : both("Night package", "የአዳር ጥቅል")],
-      [day ? both("Date", "ቀን") : both("Check in", "መግቢያ"), esc(b.checkIn) + (day ? "" : ` · ${esc(b.checkInTime)}`)],
-      day ? null : [both("Check out", "መውጫ"), `${esc(b.checkOut)} · ${esc(b.checkOutTime)}`],
+      [both("Package", "ጥቅል"), day ? both(`Day package (${esc(b.dayHours)})`, `የቀን ጥቅል (${esc(etTime(b.dayHours))})`) : both("Night package", "የአዳር ጥቅል")],
+      [day ? both("Date", "ቀን") : both("Check in", "መግቢያ"), esc(b.checkIn) + (day ? "" : ` · ${both(`from ${esc(b.checkInTime)}`, `${esc(etTime(b.checkInTime))} ጀምሮ`)}`)],
+      day ? null : [both("Check out", "መውጫ"), `${esc(b.checkOut)} · ${both(`by ${esc(b.checkOutTime)}`, `እስከ ${esc(etTime(b.checkOutTime))}`)}`],
       +b.rooms > 1 ? [both("Rooms", "ክፍሎች"), esc(b.rooms)] : null,
       b.price ? [both("Price", "ዋጋ"), both(`ETB ${money(b.price)}`, `${money(b.price)} ብር`)] : null,
       b.paid ? [both("Paid", "የተከፈለ"), both(`ETB ${money(b.paid)}${b.payment === "telebirr" ? " (telebirr)" : ""}`, `${money(b.paid)} ብር${b.payment === "telebirr" ? " (ቴሌብር)" : ""}`)] : null,

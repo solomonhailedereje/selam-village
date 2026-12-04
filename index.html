@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Pinyon+Script&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=202612030800">
+  <link rel="stylesheet" href="styles.css?v=202612050900">
   <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png?v=202611262330">
 </head>
@@ -103,6 +103,56 @@
   </div>
 </section>
 
+<!-- ============ GUEST REVIEWS (published ones come from the Google Sheet; new ones wait for a staff check) ============ -->
+<section class="section reviews" id="reviews">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow" data-i18n="rv.eyebrow">Guest reviews</p>
+      <h2 data-i18n="rv.title">What our guests say</h2>
+    </div>
+    <div class="reviews-layout">
+      <div class="reviews-main">
+        <div class="rv-summary" id="rvSummary" hidden>
+          <div class="rv-avg"><b id="rvAvg"></b><span class="rv-stars" id="rvAvgStars" aria-hidden="true"></span><span class="rv-count" id="rvCount"></span></div>
+          <div class="rv-bars" id="rvBars"></div>
+        </div>
+        <div class="rv-list" id="rvList"><p class="rv-empty" data-i18n="rv.loading">Loading reviews…</p></div>
+        <button type="button" class="btn btn-ghost" id="rvMore" hidden data-i18n="rv.more">Show more reviews</button>
+      </div>
+      <form class="inquiry review-form reveal" id="reviewForm" novalidate>
+        <h3 data-i18n="rv.write">Write a review</h3>
+        <p class="form-intro" data-i18n="rv.intro">Tell other guests about your visit. Your review appears here after a quick check by our team.</p>
+        <fieldset class="rv-pick" id="rvPick">
+          <legend data-i18n="rv.rating">Your rating</legend>
+          <div class="rv-pick-stars">
+            <input type="radio" name="rating" value="5" id="rv5"><label for="rv5" title="5">★</label>
+            <input type="radio" name="rating" value="4" id="rv4"><label for="rv4" title="4">★</label>
+            <input type="radio" name="rating" value="3" id="rv3"><label for="rv3" title="3">★</label>
+            <input type="radio" name="rating" value="2" id="rv2"><label for="rv2" title="2">★</label>
+            <input type="radio" name="rating" value="1" id="rv1"><label for="rv1" title="1">★</label>
+          </div>
+        </fieldset>
+        <div class="form-grid">
+          <label><span data-i18n="rv.name">Your name (shown with the review)</span><input name="name" required maxlength="60" autocomplete="given-name"></label>
+          <label><span data-i18n="rv.visit">What did you visit?</span>
+            <select name="visit">
+              <option value="Restaurant" data-i18n="rv.v.restaurant">Restaurant</option>
+              <option value="Rooms" data-i18n="rv.v.rooms">Rooms</option>
+              <option value="Halls & events" data-i18n="rv.v.halls">Halls & events</option>
+              <option value="Catering" data-i18n="rv.v.catering">Catering</option>
+              <option value="Meat supply" data-i18n="rv.v.meat">Meat supply</option>
+            </select>
+          </label>
+          <label class="full"><span data-i18n="rv.text">Your review</span><textarea name="text" rows="5" required minlength="10" maxlength="1500"></textarea></label>
+          <label class="full"><span data-i18n="rv.email">Email (optional, never shown, only if we need to reach you)</span><input name="email" type="email" maxlength="120" autocomplete="email"></label>
+        </div>
+        <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="btn" type="submit" data-i18n="rv.send">Send review</button>
+        <p class="form-status" role="status"></p>
+      </form>
+    </div>
+  </div>
+</section>
 
 </main>
 
@@ -140,10 +190,13 @@
         src="https://www.google.com/maps?q=SELAM+VILLAGE,+2QR3%2B98W,+Addis+Ababa&amp;ll=9.040987,38.753328&amp;z=17&amp;output=embed"></iframe>
     </div>
   </div>
+  <div class="container footer-staff"><a href="admin.html" rel="nofollow"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0"/></svg><span data-i18n="footer.staff">Staff login</span></a></div>
 </footer>
 
 <script src="config.js?v=202612021900"></script>
-<script src="i18n.js?v=202612030700"></script>
-<script src="script.js?v=202612030700"></script>
+<script src="i18n.js?v=202612041430"></script>
+<script src="ethcal.js?v=202612050900"></script>
+<script src="script.js?v=202612050900"></script>
+<script src="reviews.js?v=202612050900"></script>
 </body>
 </html>

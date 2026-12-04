@@ -1,5 +1,23 @@
 /* Amharic translations. English text lives in index.html and is captured at load time. */
 window.SELAM_AM = {
+  "rv.eyebrow": "የእንግዶች አስተያየት",
+  "rv.title": "እንግዶቻችን ምን ይላሉ",
+  "rv.loading": "አስተያየቶች በመጫን ላይ…",
+  "rv.more": "ተጨማሪ አስተያየቶችን አሳይ",
+  "rv.write": "አስተያየት ይጻፉ",
+  "rv.intro": "ስለ ጉብኝትዎ ለሌሎች እንግዶች ይንገሩ። አስተያየትዎ ቡድናችን በአጭሩ ካየው በኋላ እዚህ ይታያል።",
+  "rv.rating": "የእርስዎ ደረጃ",
+  "rv.name": "ስምዎ (ከአስተያየቱ ጋር ይታያል)",
+  "rv.visit": "ምን ጎበኙ?",
+  "rv.v.restaurant": "ምግብ ቤት",
+  "rv.v.rooms": "ክፍሎች",
+  "rv.v.halls": "አዳራሾችና ዝግጅቶች",
+  "rv.v.catering": "የድግስ አገልግሎት",
+  "rv.v.meat": "የሥጋ አቅርቦት",
+  "rv.text": "አስተያየትዎ",
+  "rv.email": "ኢሜይል (አማራጭ፣ አይታይም፣ ማግኘት ካስፈለገን ብቻ)",
+  "rv.send": "አስተያየት ላክ",
+
   "brand.sub": "ከ1980 ዓ.ም. ጀምሮ",
   "nav.story": "ታሪካችን",
   "nav.menu": "ምግብ ዝርዝር",
@@ -247,8 +265,10 @@ window.SELAM_AM = {
   "av.total": "ጠቅላላ፦ {t} ብር",
   "av.ask": "ዋጋውን በስልክ እናረጋግጥልዎታለን።",
   "av.cardDay": "{p} ብር · {h}",
-  "av.cardNight": "{p} ብር በሌሊት · መግቢያ ከ{h}",
-  "av.checkin": "መግቢያ ከ{h}",
+  "av.cardNight": "{p} ብር በሌሊት · መግቢያ፦ {h} ጀምሮ",
+  "av.checkin": "መግቢያ፦ {h} ጀምሮ",
+  "pkg.nightC": "የመግቢያውን ቀን ያካትታል፦ ክፍልዎ ከሰዓት በኋላ 8 ሰዓት ጀምሮ ዝግጁ ነው",
+  "pkg.nightCt": "የመግቢያውን ቀን ያካትታል፦ ክፍልዎ {h} ጀምሮ ዝግጁ ነው",
   "av.cardFree": "ለቀናትዎ {n} ክፍት",
   "av.cardNone": "ለቀናትዎ ሙሉ ነው",
   "err.norooms": "ይቅርታ፣ እነዚህ ክፍሎች አሁን ተይዘዋል። እባክዎ ሌላ ቀን ይምረጡ።",
@@ -325,6 +345,7 @@ window.SELAM_AM = {
   "form.fail": "ይቅርታ፣ ችግር ተፈጥሯል። እባክዎ በ+251 95 831 2525 ይደውሉልን።",
   "footer.tag": "ከ1980 ዓ.ም. ጀምሮ ትክክለኛ የኢትዮጵያ ምግብና የድግስ አገልግሎት።",
   "footer.follow": "ይከተሉን",
+  "footer.staff": "የሠራተኞች መግቢያ",
 };
 
 window.SELAM_EN_EXTRA = {
@@ -348,6 +369,7 @@ window.SELAM_EN_EXTRA = {
   "av.cardDay": "ETB {p} · {h}",
   "av.cardNight": "ETB {p} per night · check-in from {h}",
   "av.checkin": "Check-in from {h}",
+  "pkg.nightCt": "The day of arrival is included: your room is ready from {h}",
   "av.cardFree": "{n} free for your dates",
   "av.cardNone": "Full for your dates",
   "err.norooms": "Sorry, those rooms were just taken. Please choose other dates.",

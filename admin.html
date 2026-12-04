@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Admin · Selam Village</title>
+  <title>Selam Village Families</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=202612030820">
+  <link rel="stylesheet" href="admin.css?v=202612050930">
   <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
 </head>
 <body>
@@ -17,13 +17,53 @@
 <div class="login" id="login">
   <form class="login-card" id="loginForm">
     <img src="images/logo.png?v=202611262330" alt="" width="72" height="72">
-    <h1>Selam Village staff</h1>
+    <h1>Selam Village Families</h1>
     <label class="field"><span>User name</span><input name="user" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
     <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
     <label class="check"><input type="checkbox" name="ignore" checked> Don't count my own visits from this device</label>
     <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="am">አማርኛ</button></div>
     <button class="btn" type="submit">Sign in</button>
     <p class="msg" id="loginMsg" role="alert"></p>
+    <p class="login-links"><button type="button" class="link" data-panel="forgotForm">Forgot your password?</button></p>
+  </form>
+
+  <!-- Forgot password: a link by email -->
+  <form class="login-card" id="forgotForm" novalidate hidden>
+    <h1>Forgot your password?</h1>
+    <p class="sub">Write your user name or your email address. If your account has an email address, we send you a link to choose a new password. The link works for one hour.</p>
+    <label class="field"><span>User name or email</span><input name="who" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+    <button class="btn" type="submit">Send me the link</button>
+    <p class="msg" id="forgotMsg" role="alert"></p>
+    <p class="sub small">No email address on your account? Ask the general manager to set a new password for you.</p>
+    <p class="login-links"><button type="button" class="link" data-panel="loginForm">← Back to sign in</button></p>
+  </form>
+
+  <!-- New employee: registers, the general manager approves -->
+  <form class="login-card" id="registerForm" novalidate hidden>
+    <h1>Register as an employee</h1>
+    <p class="sub">Fill this in once. The general manager checks it and gives you your role; then you can sign in.</p>
+    <label class="field"><span>Full name</span><input name="name" maxlength="60" autocomplete="name" required></label>
+    <label class="field"><span>User name (for signing in)</span><input name="user" maxlength="30" autocapitalize="off" spellcheck="false" autocomplete="username" required placeholder="e.g. lily.t"></label>
+    <label class="field"><span>Email (for a forgotten password)</span><input name="email" type="email" maxlength="120" autocomplete="email" required></label>
+    <label class="field"><span>Phone (optional)</span><input name="phone" type="tel" maxlength="20" autocomplete="tel"></label>
+    <label class="field"><span>Your job</span><select name="role"><option value="waiter">Waiter</option><option value="barista">Barista</option><option value="kitchen">Kitchen</option><option value="butcher">Butcher</option>
+        <option value="cashier">Cashier</option><option value="meatcashier">Butcher cashier</option><option value="reception">Reception</option><option value="rooms">Rooms coordinator</option><option value="inventory">Inventory (store)</option></select></label>
+    <label class="field"><span>Password (at least 8 characters)</span><input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+    <button class="btn" type="submit">Register</button>
+    <p class="msg" id="registerMsg" role="alert"></p>
+    <p class="login-links"><button type="button" class="link" data-panel="loginForm">← Back to sign in</button></p>
+  </form>
+
+  <!-- The link from the email: choose a new password -->
+  <form class="login-card" id="resetForm" novalidate hidden>
+    <h1>Choose a new password</h1>
+    <p class="sub" id="resetFor"></p>
+    <label class="field"><span>New password (at least 8 characters)</span><input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label class="field"><span>Once more</span><input name="again" type="password" autocomplete="new-password" required></label>
+    <button class="btn" type="submit">Save the new password</button>
+    <p class="msg" id="resetMsg" role="alert"></p>
+    <p class="login-links"><button type="button" class="link" data-panel="forgotForm">Ask for a new link</button> <button type="button" class="link" data-panel="loginForm">← Back to sign in</button></p>
   </form>
 </div>
 
@@ -34,15 +74,57 @@
       <img src="images/logo.png?v=202611262330" alt="" width="36" height="36">
       <span>Selam Village <small>admin</small></span>
     </a>
+    <div class="nav-wrap" id="navWrap" hidden>
+      <button type="button" class="btn btn-ghost nav-btn" id="navBtn" aria-haspopup="true" aria-expanded="false">☰ <span id="navCurrent">Sections</span><span class="dot" id="navDot" hidden></span></button>
+      <div class="nav-menu" id="navMenu" hidden></div>
+    </div>
     <nav class="views" role="tablist">
-      <button type="button" data-view="overview" data-owner>Overview</button>
-      <button type="button" data-view="rooms" data-roles="owner reception rooms">Rooms <span class="badge" id="pendingBadge" hidden></span></button>
-      <button type="button" data-view="kitchen" data-roles="owner reception kitchen">Kitchen <span class="badge" id="foodBadge" hidden></span></button>
-      <button type="button" data-view="orders" data-roles="owner reception butcher">Orders <span class="badge" id="newBadge" hidden></span></button>
-      <button type="button" data-view="menu" data-owner>Menu &amp; photos</button>
-      <button type="button" data-view="staff" data-owner>Staff</button>
-      <button type="button" data-view="settings" data-owner>Settings</button>
+      <!-- data-group: the heading this screen is listed under in the menu (owner, manager, admin) -->
+      <button type="button" data-view="reports" data-roles="owner manager" data-group="reports">Reports</button>
+      <button type="button" data-view="meatorders" data-roles="owner" data-group="reports">Bulk meat orders <span class="badge" id="planBadge" hidden></span></button>
+      <button type="button" data-view="meatbuy" data-roles="owner" data-group="reports">Meat bought</button>
+      <button type="button" data-view="salaries" data-roles="owner" data-group="reports">Salaries <span class="badge" id="salBadge" hidden></span></button>
+      <button type="button" data-view="finance" data-roles="finance" data-group="finance">Finance overview</button>
+      <button type="button" data-view="fintax" data-roles="finance" data-group="finance">Taxes &amp; government</button>
+      <button type="button" data-view="findishes" data-roles="finance" data-group="finance">Profit by dish</button>
+      <button type="button" data-view="finstock" data-roles="finance" data-group="finance">Stock check</button>
+      <button type="button" data-view="fincosts" data-roles="finance" data-group="finance">All costs</button>
+      <button type="button" data-view="finbills" data-roles="finance" data-group="finance">Owed &amp; to pay</button>
+      <button type="button" data-view="finreport" data-roles="finance owner" data-group="finance">Monthly finance report</button>
+      <button type="button" data-view="expenses" data-roles="finance" data-group="finance">Expenses</button>
+      <button type="button" data-view="overview" data-admin data-group="reports">Website &amp; orders</button>
+      <button type="button" data-view="depts" data-admin data-group="reports">Departments in detail</button>
+      <button type="button" data-view="kpi" data-admin data-group="reports">Staff KPIs in detail</button>
+      <button type="button" data-view="rooms" data-roles="manager reception rooms" data-group="work">Rooms <span class="badge" id="pendingBadge" hidden></span></button>
+      <button type="button" data-view="kitchen" data-roles="manager reception kitchen" data-group="work">Kitchen <span class="badge" id="foodBadge" hidden></span></button>
+      <button type="button" data-view="waiter" data-roles="manager waiter" data-group="work">Take orders <span class="badge" id="readyBadge" hidden></span></button>
+      <button type="button" data-view="bar" data-roles="manager barista" data-group="work">Bar <span class="badge" id="barBadge" hidden></span></button>
+      <button type="button" data-view="butcher" data-roles="manager butcher" data-group="work">Butcher counter <span class="badge" id="butcherBadge" hidden></span></button>
+      <button type="button" data-view="cashier" data-roles="cashier meatcashier" data-group="work">Cashier <span class="badge" id="cashBadge" hidden></span></button>
+      <button type="button" data-view="counter" data-roles="meatcashier" data-group="work">Counter order</button>
+      <button type="button" data-view="bulk" data-roles="meatcashier" data-group="work">Bulk sales <span class="badge" id="bulkDelBadge" hidden></span></button>
+      <button type="button" data-view="bulkdebts" data-roles="meatcashier" data-group="work">Customer debts <span class="badge" id="bulkBadge" hidden></span></button>
+      <button type="button" data-view="orders" data-roles="manager reception butcher" data-group="work">Orders <span class="badge" id="newBadge" hidden></span></button>
+      <button type="button" data-view="stock" data-roles="manager barista kitchen" data-group="stock">Stock <span class="badge" id="lowBadge" hidden></span></button>
+      <button type="button" data-view="store" data-roles="manager inventory" data-group="stock">Goods in the store <span class="badge" id="storeLowBadge" hidden></span></button>
+      <button type="button" data-view="suporders" data-roles="inventory" data-group="stock">Orders to suppliers <span class="badge" id="poCount" hidden></span></button>
+      <button type="button" data-view="storereq" data-roles="manager inventory" data-group="stock">Kitchen &amp; bar requests <span class="badge" id="reqBadge" hidden></span></button>
+      <button type="button" data-view="storelog" data-roles="manager inventory" data-group="stock">Store history</button>
+      <button type="button" data-view="breaks" data-roles="manager waiter barista kitchen butcher" data-group="stock">Breakages <span class="badge" id="breakBadge" hidden></span></button>
+      <button type="button" data-view="team" data-roles="manager" data-group="team">Team plan</button>
+      <button type="button" data-view="staff" data-roles="manager" data-group="team">Staff <span class="badge" id="staffBadge" hidden></span></button>
+      <button type="button" data-view="leave" data-roles="manager" data-group="team">Holidays</button>
+      <button type="button" data-view="tables" data-roles="manager" data-group="setup">Rooms &amp; tables</button>
+      <button type="button" data-view="dishes" data-roles="manager" data-group="menu">Dishes</button>
+      <button type="button" data-view="menu" data-admin data-group="menu">Website menu &amp; photos</button>
+      <button type="button" data-view="offers" data-roles="owner manager" data-group="menu">Offers to clients <span class="badge" id="offerBadge" hidden></span></button>
+      <button type="button" data-view="reviews" data-roles="manager reception" data-group="menu">Reviews <span class="badge" id="reviewBadge" hidden></span></button>
+      <button type="button" data-view="settings" data-admin data-group="setup">Settings</button>
     </nav>
+    <div class="add-wrap" id="addWrap" hidden>
+      <button type="button" class="btn add-btn" id="addBtn" aria-haspopup="true" aria-expanded="false">＋ <span>Add</span></button>
+      <div class="nav-menu add-menu" id="addMenu" hidden></div>
+    </div>
     <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="am">አማ</button></div>
     <span class="who" id="who"></span>
     <button type="button" class="link" id="logout">Sign out</button>
@@ -50,6 +132,18 @@
 
   <main>
     <!-- Overview -->
+    <!-- Reports: how things are going, one page per area -->
+    <section class="view" data-view="reports" hidden>
+      <div class="bar">
+        <h2>How things are going</h2>
+        <div class="seg" id="repRange" role="group" aria-label="Period">
+          <button type="button" data-days="1">Today</button><button type="button" data-days="7" class="active">7 days</button><button type="button" data-days="30">30 days</button>
+        </div>
+      </div>
+      <div class="rep-tabs" id="repTabs" role="tablist"></div>
+      <div id="repPage"></div>
+    </section>
+
     <section class="view" data-view="overview" hidden>
       <div class="bar">
         <h2>Overview</h2>
@@ -77,6 +171,21 @@
         <div class="card"><h3>Where visitors come from</h3><div class="hbars" id="refs"></div></div>
         <div class="card"><h3>Orders by type</h3><div class="hbars" id="orderTypes"></div><h3>Order status</h3><div class="hbars" id="statuses"></div></div>
         <div class="card"><h3>Language</h3><div class="hbars" id="langs"></div><h3>Device</h3><div class="hbars" id="devices"></div></div>
+      </div>
+      <div id="floorBlock" hidden>
+        <h2 class="block-title">Restaurant (orders at the tables)</h2>
+        <div class="tiles" id="floorTiles"></div>
+        <div class="grid">
+          <div class="card span2">
+            <h3>Restaurant sales per day (ETB)</h3>
+            <p class="sub">Orders the waiters sent, not counting cancelled ones. Hover over a bar to see kitchen &amp; bar and butcher separately.</p>
+            <div class="chart" id="floorChart"></div>
+          </div>
+          <div class="card"><h3>Most ordered</h3><div class="hbars" id="topItems"></div></div>
+          <div class="card"><h3>Meat sold at the tables</h3><div class="hbars" id="kgSold"></div><h3>Bar stock running low</h3><div id="lowStockList"></div></div>
+          <div class="card"><h3>Sales by waiter (ETB)</h3><div class="hbars" id="byWaiter"></div></div>
+          <div class="card"><h3>Payments received (ETB)</h3><div class="hbars" id="byMethod"></div></div>
+        </div>
       </div>
       <h2 class="block-title">Rooms</h2>
       <div class="tiles" id="roomTiles"></div>
@@ -116,12 +225,430 @@
         <span class="live" id="kitchenLive"></span>
         <label class="check"><input type="checkbox" id="soundOn" checked> Sound for new orders</label>
         <button type="button" class="btn btn-ghost" id="soldOutBtn">Finished today</button>
-        <button type="button" class="btn btn-ghost" id="foodSettingsBtn" data-owner hidden>Ordering settings</button>
+        <button type="button" class="btn btn-ghost" id="foodSettingsBtn" data-admin hidden>Ordering settings</button>
+      </div>
+      <div class="online-switch" id="onlineSwitch" data-admin hidden>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="onlineState"></span>
+        <button type="button" class="btn btn-small" id="onlineToggle"></button>
       </div>
       <p class="warn" id="kitchenClosed" hidden>Online ordering is switched off: customers cannot order on the website.</p>
+      <div data-roles="owner manager kitchen" hidden>
+        <h2 class="block-title">Orders from the tables <span class="sub" id="kitchenTablesNote"></span></h2>
+        <div class="kboard two" id="kitchenTables"></div>
+        <h2 class="block-title">Online orders</h2>
+      </div>
       <p class="sub" id="kitchenToday"></p>
       <div class="kboard" id="kboard"></div>
       <details class="card kdone"><summary>Finished in the last 24 hours <span id="doneCount"></span></summary><div id="kdone"></div></details>
+    </section>
+
+    <!-- Departments: KPIs and what to improve (owner, general manager, admin) -->
+    <section class="view" data-view="depts" hidden>
+      <div class="bar">
+        <h2>Departments</h2>
+        <div class="seg" id="deptRange" role="group" aria-label="Period">
+          <button type="button" data-days="1">Today</button>
+          <button type="button" data-days="7" class="active">7 days</button>
+          <button type="button" data-days="30">30 days</button>
+        </div>
+      </div>
+      <p class="sub">For each department: the main numbers, and what to look at to improve. Red = act on it, grey = good to know, green = going well.</p>
+      <div class="depts" id="depts"><p class="none">Loading…</p></div>
+    </section>
+
+    <!-- Holidays: who is away when (general manager, admin; the owner can look) -->
+    <section class="view" data-view="leave" hidden>
+      <div class="bar">
+        <h2>Holidays</h2>
+        <div class="seg" role="group" aria-label="Weeks"><button type="button" id="leavePrev">← 2 weeks</button><button type="button" id="leaveToday">Today</button><button type="button" id="leaveNext">2 weeks →</button></div>
+        <button type="button" class="btn" id="leaveAddBtn">+ Add holiday</button>
+      </div>
+      <p class="sub">Each row is a staff member, each column a day. Days marked in red have a role with nobody available.</p>
+      <div class="card leave-card"><div class="leave-grid" id="leaveGrid"><p class="none">Loading…</p></div></div>
+      <h2 class="block-title">Planned</h2>
+      <div class="card"><div class="table-wrap" id="leaveList"></div></div>
+    </section>
+
+    <!-- Tables: rooms and number of tables (general manager, admin) -->
+    <section class="view" data-view="tables" hidden>
+      <div class="bar">
+        <h2>Tables</h2>
+        <button type="button" class="btn btn-ghost" id="layoutReset">Back to the default</button>
+        <button type="button" class="btn" id="layoutSave">Save</button>
+      </div>
+      <p class="sub" id="layoutNote"></p>
+      <p class="sub layout-how">Tap <b>＋</b> in a room to add a table, or <b>✕</b> on its last table to take one away. Then press Save.</p>
+      <div class="floor layout-edit" id="layoutPreview"></div>
+      <div class="plan-bar" id="layoutBar" hidden><span>Not saved yet</span><button type="button" class="btn btn-ghost" id="layoutUndo">Undo</button><button type="button" class="btn" id="layoutSave2">Save</button></div>
+      <p class="sub">👉 <span>Which waiter serves which tables is set in</span> <button type="button" class="link" data-goto="team">Team plan</button>.</p>
+      <h2 class="block-title">Room names and codes</h2>
+      <div class="card"><div class="table-wrap" id="layoutRows"></div><button type="button" class="btn btn-ghost btn-small" id="layoutAdd" style="margin-top:12px">+ Add a room</button></div>
+    </section>
+
+    <!-- Expenses (admin): rent, electricity, repairs… (salaries and goods bought are counted by themselves) -->
+    <!-- Finance (finance officer, admin; the owner reads the monthly report): admin-finance.js -->
+    <section class="view" data-view="finance" hidden>
+      <div class="bar"><h2>Finance overview</h2><div class="month-nav fin-month"></div></div>
+      
+      <div class="fin-body" id="finOverview"></div>
+    </section>
+    <section class="view" data-view="fintax" hidden>
+      <div class="bar"><h2>Taxes &amp; government</h2><div class="month-nav fin-month"></div></div>
+      <p class="sub">VAT, salary income tax, pension, withholding and profit tax, by the Ethiopian rules (2025).</p>
+      <div class="fin-body" id="finTax"></div>
+    </section>
+    <section class="view" data-view="findishes" hidden>
+      <div class="bar"><h2>Profit by dish</h2><div class="month-nav fin-month"></div></div>
+      <p class="sub">Which dishes and products earn money and which lose it.</p>
+      <div class="fin-body" id="finDishes"></div>
+    </section>
+    <section class="view" data-view="finstock" hidden>
+      <div class="bar"><h2>Stock check</h2><div class="month-nav fin-month"></div></div>
+      <p class="sub">The store against the bar and the kitchen: is something missing?</p>
+      <div class="fin-body" id="finStock"></div>
+    </section>
+    <section class="view" data-view="fincosts" hidden>
+      <div class="bar"><h2>All costs</h2><div class="month-nav fin-month"></div></div>
+      <p class="sub">Every cost of the month, and the ones that are easy to forget.</p>
+      <div class="fin-body" id="finCosts"></div>
+    </section>
+    <section class="view" data-view="finbills" hidden>
+      <div class="bar"><h2>Owed &amp; to pay</h2><div class="month-nav fin-month"></div></div>
+      <p class="sub">What customers owe us and what we have to pay, with the dates.</p>
+      <div class="fin-body" id="finBills"></div>
+    </section>
+    <section class="view" data-view="finreport" hidden>
+      <div class="bar"><h2>Monthly finance report</h2><div class="month-nav fin-month"></div></div>
+      
+      <div class="fin-body" id="finReport"></div>
+    </section>
+    <section class="view" data-view="expenses" hidden>
+      <div class="bar">
+        <h2>Expenses</h2>
+        <div class="month-nav"><button type="button" class="btn btn-ghost btn-small" id="expPrev" aria-label="Previous month">‹</button><b id="expMonth"></b><button type="button" class="btn btn-ghost btn-small" id="expNext" aria-label="Next month">›</button></div>
+      </div>
+      <p class="sub">Salaries and goods bought are counted by themselves. Write here the other costs: rent, electricity and water, repairs, transport…</p>
+      <form class="card exp-form" id="expForm" novalidate>
+        <label class="field"><span>Date</span><input name="day" type="date" required></label>
+        <label class="field"><span>What</span><select name="category"></select></label>
+        <label class="field"><span>Amount (ETB)</span><input name="amount" type="number" min="0" step="any" inputmode="decimal" required></label>
+        <label class="field grow"><span>Note (optional)</span><input name="note" maxlength="200" autocomplete="off"></label>
+        <button type="submit" class="btn">＋ Add</button>
+        <p class="msg" id="expMsg" role="alert"></p>
+      </form>
+      <div class="card" id="expList"></div>
+    </section>
+
+    <!-- Meat bought (owner, admin): the animals bought; counted in the month's expenses -->
+    <section class="view" data-view="meatbuy" hidden>
+      <div class="bar">
+        <h2>Meat bought</h2>
+        <div class="month-nav"><button type="button" class="btn btn-ghost btn-small" id="meatPrev" aria-label="Previous month">‹</button><b id="meatMonth"></b><button type="button" class="btn btn-ghost btn-small" id="meatNext" aria-label="Next month">›</button></div>
+      </div>
+      <p class="sub">The animals bought for the butcher and the kitchen. They are counted in the month's expenses (Reports → Profit &amp; pay).</p>
+      <form class="card meat-form" id="meatForm" novalidate>
+        <div class="seg animal-pick" id="meatAnimal" role="group" aria-label="Animal"></div>
+        <div class="meat-fields">
+          <label class="field"><span>Date</span><input name="day" type="date" required></label>
+          <label class="field"><span>How many animals</span><input name="count" type="number" min="1" step="1" inputmode="numeric" required></label>
+          <label class="field"><span>Price of one (ETB)</span><input name="price" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label class="field"><span>Weight, all together (kg, optional)</span><input name="kg" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label class="field grow"><span>Supplier or market (optional)</span><input name="supplier" maxlength="80" autocomplete="off"></label>
+          <label class="field grow"><span>Note (optional)</span><input name="note" maxlength="200" autocomplete="off"></label>
+        </div>
+        <div class="meat-foot"><span>Total paid: <b id="meatTotal">–</b></span><button type="submit" class="btn">＋ Add</button></div>
+        <p class="msg" id="meatMsg" role="alert"></p>
+      </form>
+      <div class="rep-tiles" id="meatTiles"></div>
+      <div class="card" id="meatList"></div>
+    </section>
+
+    <!-- Salaries (owner): the list to pay; a tick when paid -->
+    <section class="view" data-view="salaries" hidden>
+      <div class="bar"><h2>Salaries</h2>
+        <div class="month-nav"><button type="button" class="icon" id="salPrev" aria-label="Previous month">‹</button><b id="salMonth"></b><button type="button" class="icon" id="salNext" aria-label="Next month">›</button></div></div>
+      <p class="sub">Tick each person when you have paid them. The salaries are written by the general manager when they register a person.</p>
+      <div class="rep-tiles" id="salTiles"></div>
+      <div class="card" id="salList"></div>
+    </section>
+
+    <!-- Customer debts (butcher cashier): bulk orders not paid yet -->
+    <section class="view" data-view="bulkdebts" hidden>
+      <div class="bar"><h2>Customer debts</h2></div>
+      <p class="sub">Meat supply orders not paid yet. When the customer pays, choose how and press <b>Paid</b>.</p>
+      <div class="card bulk-owed" id="bulkOwed" hidden></div>
+      <p class="none" id="bulkNoDebt" hidden>Nobody owes anything.</p>
+    </section>
+
+    <!-- Bulk meat orders (owner): what customers ordered and what to buy on the market days -->
+    <section class="view" data-view="meatorders" hidden>
+      <div class="bar"><h2>Bulk meat orders</h2></div>
+      <p class="sub">What the meat supply customers ordered, and what to buy for it. Animals are bought on the market days only: Wednesday, Friday and Sunday. Each order is planned on the last market day before its delivery.</p>
+      <div class="card plan-next" id="planNext"></div>
+      <div id="planDays"></div>
+      <details class="card"><summary>Ox parts sold by the kilo: how much meat does one ox give?</summary>
+        <form class="inline-form" id="oxForm"><label class="field inline"><span>Meat from one ox (kg)</span><input name="kg" type="number" min="20" max="1000" step="1" inputmode="numeric"></label><button type="submit" class="btn btn-ghost">Save</button></form>
+      </details>
+    </section>
+
+    <!-- Counter order (butcher cashier): a customer orders meat at the counter; pays now, or it goes on their table -->
+    <section class="view" data-view="counter" hidden>
+      <div class="bar"><h2>Counter order</h2></div>
+      <p class="sub">A customer orders meat here at the counter. They pay now (take away, or it is brought to their table), or it goes on their table and is paid with the bill: then the waiter of the table looks after it, like their own order. The butcher counter prepares it.</p>
+      <form class="card bulk-form" id="ctrForm" novalidate>
+        <div class="seg bulk-when" id="ctrWhen" role="group" aria-label="When they pay">
+          <button type="button" data-now="1" class="active">💵 Pays now</button><button type="button" data-now="0">🍽 On the table (pays with the bill)</button>
+        </div>
+        <label class="field"><span>Table</span><select id="ctrTable"></select></label>
+        <div id="ctrWaiter"></div>
+        <p class="lbl-small">Tap a dish to add it:</p>
+        <div class="bulk-prods" id="ctrMenu"></div>
+        <div id="ctrLines"></div>
+        <label class="field"><span>Note for the butcher (optional)</span><input name="notes" maxlength="300" autocomplete="off"></label>
+        <div class="bill-sub"><span>Subtotal</span><span id="ctrSub">ETB 0</span></div>
+        <div class="bill-sub"><span id="ctrVatLbl">VAT 15%</span><span id="ctrVat">ETB 0</span></div>
+        <div class="bill-total"><span>Total</span><b id="ctrTotal">ETB 0</b></div>
+        <div class="seg pay-method" id="ctrMethod" role="group" aria-label="Payment"></div>
+        <div class="form-foot"><label class="check"><input type="checkbox" name="print" checked> Print a receipt</label><button type="submit" class="btn" id="ctrSave">Paid · send to the butcher</button></div>
+        <p class="msg" id="ctrMsg" role="alert"></p>
+      </form>
+      <h2 class="block-title">Counter orders today</h2>
+      <div class="card" id="ctrList"></div>
+    </section>
+
+    <!-- Bulk sales (butcher cashier, admin): meat supply customers — whole sheep, whole goats, parts of an ox -->
+    <section class="view" data-view="bulk" hidden>
+      <div class="bar"><h2>Bulk sales</h2></div>
+      <p class="sub">For the meat supply customers: whole sheep, whole goats or parts of an ox. Write the price of the day; VAT is added. Orders by phone can be paid later.</p>
+      <h2 class="block-title">New order or sale</h2>
+      <form class="card bulk-form" id="bulkForm" novalidate>
+        <div class="seg bulk-when" id="bulkWhen" role="group" aria-label="When they pay">
+          <button type="button" data-later="0" class="active">💵 Paid now</button><button type="button" data-later="1">📞 Pays later (phone order)</button>
+        </div>
+        <p class="lbl-small">Customer</p>
+        <div class="seg cust-mode" id="custMode" role="group" aria-label="Customer">
+          <button type="button" data-cm="saved" class="active">📇 Saved customer</button><button type="button" data-cm="new">＋ New customer</button><button type="button" data-cm="once">👤 One-time client</button>
+        </div>
+        <div class="cust-box" id="custSaved">
+          <input type="search" id="custSearch" placeholder="Search by name, phone or business" autocomplete="off" aria-label="Search the customers">
+          <div class="cust-pick" id="custPick"></div>
+        </div>
+        <div class="cust-box" id="custNew" hidden>
+          <div class="two-fields">
+            <label class="field"><span>Name or business name</span><input name="nName" maxlength="80" autocomplete="off"></label>
+            <label class="field"><span>Phone</span><input name="nPhone" type="tel" maxlength="30" autocomplete="off"></label>
+          </div>
+          <div class="two-fields">
+            <label class="field"><span>Kind of business (optional)</span><input name="nBusiness" maxlength="80" autocomplete="off" placeholder="Hotel, restaurant, butcher shop…"></label>
+            <label class="field"><span>TIN (optional)</span><input name="nTin" maxlength="30" autocomplete="off"></label>
+          </div>
+          <label class="field"><span>Address (optional)</span><input name="nAddress" maxlength="160" autocomplete="off"></label>
+          <p class="sub small">Saved to the customer list with this sale, to choose them next time.</p>
+        </div>
+        <div class="cust-box" id="custOnce" hidden>
+          <div class="two-fields">
+            <label class="field"><span>Name (optional)</span><input name="customer" maxlength="80" autocomplete="off"></label>
+            <label class="field"><span>Phone (optional)</span><input name="phone" type="tel" maxlength="30" autocomplete="off"></label>
+          </div>
+          <p class="sub small">Not saved to the customer list.</p>
+        </div>
+        <div class="two-fields" id="bulkLater" hidden>
+          <label class="field"><span>Pays by (optional)</span><input name="payBy" type="date"></label>
+        </div>
+        <div class="seg bulk-when" id="bulkDeliver" role="group" aria-label="Delivery">
+          <button type="button" data-ahead="0" class="active">🤝 Takes it now</button><button type="button" data-ahead="1">📅 Order for a day (delivered later)</button>
+        </div>
+        <div class="two-fields" id="bulkAhead" hidden>
+          <label class="field"><span>Delivery day</span><input name="readyOn" type="date"></label>
+          <p class="sub small">The butcher counter weighs it on that day and presses Dispatch. The owner sees it to buy the animals in time.</p>
+        </div>
+        <p class="lbl-small">Tap a product to add it:</p>
+        <div class="bulk-prods" id="bulkProducts"></div>
+        <div id="bulkLines"></div>
+        <label class="field"><span>Note (optional)</span><input name="note" maxlength="200" autocomplete="off"></label>
+        <div class="bill-sub"><span>Subtotal</span><span id="bulkSub">ETB 0</span></div>
+        <div class="bill-sub"><span id="bulkVatLbl">VAT 15%</span><span id="bulkVat">ETB 0</span></div>
+        <div class="bill-total"><span>Total to pay</span><b id="bulkTotal">ETB 0</b></div>
+        <div class="seg pay-method" id="bulkMethod" role="group" aria-label="Payment"></div>
+        <div class="kact"><button type="submit" class="btn" id="bulkSave">Paid · save the sale</button><label class="check"><input type="checkbox" name="print"> Print a receipt</label></div>
+        <p class="msg" id="bulkMsg" role="alert"></p>
+      </form>
+      <h2 class="block-title">To deliver <span class="badge" id="bulkDelCount" hidden></span></h2>
+      <div class="disp-list" id="bulkDeliverList"></div>
+      <h2 class="block-title">Last 7 days <span class="sub" id="bulkToday"></span></h2>
+      <div class="card" id="bulkList"></div>
+      <div class="bar block-bar"><h2 class="block-title">Customers <span class="sub" id="custCount"></span></h2><button type="button" class="btn btn-ghost" id="custAddBtn">＋ Add a customer</button></div>
+      <div class="card" id="custList"></div>
+    </section>
+
+    <!-- Team plan (general manager, admin): which waiter serves which tables, and who does which job -->
+    <section class="view" data-view="team" hidden>
+      <div class="bar">
+        <h2>Team plan</h2>
+        <div class="seg" id="teamTabs" role="tablist">
+          <button type="button" data-t="tables" class="active">🪑 Tables per waiter</button><button type="button" data-t="roles">👥 Who does what</button>
+        </div>
+      </div>
+      <div id="teamTables">
+        <div class="card plan-who">
+          <p class="plan-step"><b>1</b> <span>Choose a waiter</span></p>
+          <div class="chips" id="planWho"></div>
+          <p class="plan-step"><b>2</b> <span>Tap a room to give all its tables, or tap single tables. Tap again to take them back.</span></p>
+        </div>
+        <div class="floor plan-map" id="planMap"><p class="none">Loading…</p></div>
+        <div class="card" id="planSummary"></div>
+        <div class="plan-bar" id="planBar" hidden><span id="planState"></span><button type="button" class="btn btn-ghost" id="planUndo">Undo</button><button type="button" class="btn" id="planSave">Save</button></div>
+      </div>
+      <div id="teamRoles" hidden>
+        <p class="sub">Change someone's job with the menu next to their name. It is saved at once and they see their new screens the next time they open the page.</p>
+        <div class="role-board" id="roleBoard"><p class="none">Loading…</p></div>
+      </div>
+    </section>
+
+    <!-- Staff KPIs (owner, general manager): counts and minutes, no money -->
+    <section class="view" data-view="kpi" hidden>
+      <div class="bar">
+        <h2>Staff KPIs</h2>
+        <div class="seg" id="kpiRange" role="group" aria-label="Period">
+          <button type="button" data-days="1">Today</button>
+          <button type="button" data-days="7" class="active">7 days</button>
+          <button type="button" data-days="30">30 days</button>
+          <button type="button" data-days="90">90 days</button>
+        </div>
+      </div>
+      <div class="tiles" id="kpiTiles"><div class="tile loading">Loading…</div></div>
+      <div class="grid">
+        <div class="card span2"><h3>Waiters</h3><p class="sub">Rounds sent, tables served and how long from the order until the dishes were served.</p><div class="table-wrap" id="kpiWaiters"></div></div>
+        <div class="card span2"><h3>Kitchen, bar and butcher counter</h3><p class="sub" id="kpiTargets"></p><div class="table-wrap" id="kpiStations"></div></div>
+        <div class="card span2"><h3>Who prepared the dishes</h3><p class="sub">The person who pressed Ready at each station.</p><div class="table-wrap" id="kpiPeople"></div></div>
+        <div class="card"><h3>Cashiers</h3><p class="sub">Rounds paid (amounts are for the owner only).</p><div class="table-wrap" id="kpiCashiers"></div></div>
+        <div class="card"><h3>Online food orders</h3><div id="kpiOnline"></div></div>
+        <div class="card"><h3>Rooms</h3><p class="sub">Bookings confirmed and guests checked in and out, per staff member.</p><div class="table-wrap" id="kpiRooms"></div></div>
+        <div class="card"><h3>Bar stock counts</h3><p class="sub">Units missing or extra when the shelf was counted, by who counted.</p><div class="table-wrap" id="kpiStock"></div></div>
+      </div>
+    </section>
+
+    <!-- Take orders (waiters) -->
+    <section class="view" data-view="waiter" hidden>
+      <div class="bar"><h2>Take orders</h2><button type="button" class="btn btn-ghost btn-small" id="alertsBtn" hidden>🔔 Turn on alerts</button><span class="live" data-live></span></div>
+      <p class="my-rooms" id="myRooms" hidden></p>
+      <div class="card ready-now" id="readyNow" hidden></div>
+      <div class="pos">
+        <div class="card pos-menu">
+          <div class="pos-table">
+            <div class="field"><span>Table</span><button type="button" class="btn btn-ghost table-pick" id="posTablePick">Choose table</button><input type="hidden" id="posTable"></div>
+            <div class="chips" id="posTables" aria-label="Open tables"></div>
+          </div>
+          <div class="pos-find">
+            <div class="seg" id="posCats" role="group" aria-label="Category"></div>
+            <input type="search" id="posSearch" class="search" placeholder="Search dishes" aria-label="Search dishes">
+          </div>
+          <div class="pos-items" id="posItems"><p class="none">Loading…</p></div>
+        </div>
+        <div class="card pos-basket">
+          <h3>New order <span id="posTableLabel"></span></h3>
+          <ul class="basket" id="posBasket"></ul>
+          <label class="field"><span>Note for the kitchen and bar</span><input id="posNotes" maxlength="300" autocomplete="off"></label>
+          <div class="pos-total"><span>Total before VAT</span><b id="posTotal">ETB 0</b></div>
+          <button type="button" class="btn big" id="posSend" disabled>Send order</button>
+        </div>
+      </div>
+      <!-- Phones: the order stays one tap away while the waiter scrolls the dishes -->
+      <button type="button" class="pos-sticky" id="posSticky" hidden><span class="ps-n" id="posStickyN"></span><b id="posStickyT"></b><span class="ps-go">Review &amp; send ›</span></button>
+      <div class="bar"><h2 class="block-title">Open tables</h2>
+        <div class="seg" id="posMine" role="group" aria-label="Show"><button type="button" data-mine="1" class="active">My tables</button><button type="button" data-mine="0">All tables</button></div></div>
+      <div class="tables" id="openTables"></div>
+      <div class="card my-offers" id="myOffers" hidden></div>
+    </section>
+
+    <!-- Bar (barista) -->
+    <section class="view" data-view="bar" hidden>
+      <div class="bar"><h2>Bar</h2><span class="live" data-live></span></div>
+      <p class="warn" id="barLow" hidden></p>
+      <div class="kboard two" id="barBoard"></div>
+    </section>
+
+    <!-- Butcher counter -->
+    <section class="view" data-view="butcher" hidden>
+      <div class="bar"><h2>Butcher counter</h2><span class="live" data-live></span></div>
+      <p class="sub">Raw meat and tibs ordered at the tables. Mark them ready when they are cut and weighed.</p>
+      <div class="kboard two" id="butcherBoard"></div>
+      <div id="dispBox" hidden>
+        <h2 class="block-title">Bulk orders to deliver <span class="badge" id="dispCount" hidden></span></h2>
+        <p class="sub">Meat supply customers' orders (whole animals, parts of an ox). On the delivery day weigh everything, write the total weight and press <b>Dispatch</b>.</p>
+        <div class="disp-list" id="dispList"></div>
+        <div id="dispDone"></div>
+      </div>
+    </section>
+
+    <!-- Cashier -->
+    <section class="view" data-view="cashier" hidden>
+      <div class="bar">
+        <h2>Cashier</h2>
+        <div class="seg" id="cashPart" role="group" aria-label="Cashier" hidden><button type="button" data-part="main" class="active">Kitchen &amp; bar</button><button type="button" data-part="butcher">Butcher dishes</button></div>
+        <span class="live" data-live></span>
+      </div>
+      <p class="sub" id="cashWhat"></p>
+      <div class="floor" id="cashMap"></div>
+      <div class="map-key"><span class="t-free">Free</span><span class="t-owes">Owes</span><span class="t-waiting">telebirr waiting</span><span class="t-paid">Paid today</span><span class="t-joined">Joined to another table</span>
+        <button type="button" class="btn btn-ghost btn-small" id="cashJoin">⇄ Join two tables</button></div>
+      <div class="bills" id="bills"></div>
+      <details class="card kdone"><summary>Paid today <span id="paidSum"></span></summary><div id="paidList"></div><button type="button" class="btn btn-ghost btn-small" id="paidPrint" hidden>🖨 Print today's payments</button></details>
+    </section>
+
+    <!-- Bar stock -->
+    <section class="view" data-view="stock" hidden>
+      <div class="bar">
+        <h2 id="stockTitle">Stock</h2>
+        <div class="seg" id="stockDept" role="group" aria-label="Department"><button type="button" data-dept="bar" class="active">Bar</button><button type="button" data-dept="kitchen">Kitchen</button></div>
+        <button type="button" class="btn" id="reqBtn">+ Request from the store</button>
+      </div>
+      <p class="sub" data-am="አሁን በመደርደሪያዎ ላይ ያለው። ሽያጮች በራሳቸው ይቀንሱታል (በ<b>ምግብ ዝርዝርና ፎቶዎች</b> ውስጥ ለተያያዙ ዕቃዎች)። ተጨማሪ ሲያስፈልግዎ <b>ከመጋዘኑ ጠይቅ</b>ን ይጫኑ፤ ዕቃዎቹ ሲደርሱ <b>ደርሷል</b>ን ይጫኑና በእርግጥ የመጣውን ያስገቡ። መደርደሪያውን ሲቆጥሩ <b>ቁጠር</b>ን ይጫኑ።">What is on your shelf now. Sales take it down by themselves (for items linked in <b>Menu &amp; photos</b>). When you need more, press <b>Request from the store</b>; when the items arrive, press <b>Received</b> and enter what really came. Press <b>Count</b> when you count the shelf.</p>
+      <div class="card stock-alert" id="stockMissing" hidden></div>
+      <div class="card"><div class="table-wrap" id="stockList"><p class="none">Loading…</p></div></div>
+      <h2 class="block-title">Requests to the store</h2>
+      <div class="req-list" id="myRequests"></div>
+    </section>
+
+    <!-- Store (warehouse): deliveries in, supplies out to the bar and kitchen (inventory; admin; owner and manager look) -->
+    <section class="view" data-view="store" hidden>
+      <div class="bar"><h2>Goods in the store</h2></div>
+      <div>
+        <p class="sub">What is in the store now. Items running low are at the top: order them from the supplier with one press.</p>
+        <div class="card stock-alert" id="storeMissing" hidden></div>
+        <div class="bar tools"><button type="button" class="btn btn-ghost" id="stockAddBtn">+ New stock item</button><button type="button" class="link" id="stockInBtn">+ Delivery without an order</button></div>
+        <div class="card"><div class="table-wrap" id="storeList"><p class="none">Loading…</p></div></div>
+      </div>
+
+
+
+    </section>
+
+    <!-- Orders to suppliers (inventory, admin) -->
+    <section class="view" data-view="suporders" hidden>
+      <div class="bar"><h2>Orders to suppliers</h2></div>
+        <div class="po-box" id="poBox">
+          <p class="sub">1. Make the order and send the PDF to the supplier. 2. When the goods arrive press <b>Receive</b>: check each line against the order, correct what is different and write the prices paid. They go into the store.</p>
+          <div class="bar tools">
+            <div class="seg" id="poShow" role="group" aria-label="Show"><button type="button" data-all="0" class="active">Open</button><button type="button" data-all="1">All</button></div>
+            <button type="button" class="btn btn-ghost" id="poPdfAll">📄 PDF of these orders</button>
+            <button type="button" class="btn" id="poBtn">＋ Order to a supplier</button></div>
+          <div class="card" id="poList"><p class="none">Loading…</p></div>
+        </div>
+    </section>
+
+    <!-- Requests from the kitchen and the bar (inventory; the manager looks) -->
+    <section class="view" data-view="storereq" hidden>
+      <div class="bar"><h2>Kitchen &amp; bar requests</h2></div>
+        <p class="sub">The kitchen and the bar ask for goods here. Press <b>Deliver</b> and enter what you hand over: it is taken out of the store automatically, and they confirm what arrived.</p>
+        <div class="req-list" id="reqIncoming"></div>
+    </section>
+
+    <!-- Store history -->
+    <section class="view" data-view="storelog" hidden>
+      <div class="bar"><h2>Store history</h2></div>
+        <div class="card" id="stockMovesBox"><div class="table-wrap" id="stockMoves"></div></div>
     </section>
 
     <!-- Orders -->
@@ -148,16 +675,133 @@
         <input type="search" id="resSearch" class="search" placeholder="Search name, phone, code or ID number" aria-label="Search reservations">
         <button type="button" class="btn btn-ghost" id="scanBtn">Scan QR code</button>
         <button type="button" class="btn" id="newResBtn">+ New reservation</button>
-        <button type="button" class="btn btn-ghost" id="roomSettingsBtn" data-owner hidden>Room settings</button>
+        <button type="button" class="btn btn-ghost" id="roomSettingsBtn" data-admin hidden>Room settings</button>
       </div>
-      <div class="card cal-card"><h3>Free rooms, next 14 days</h3><div class="cal" id="cal"></div></div>
-      <div class="chips" id="resChips" role="group" aria-label="Show"></div>
-      <div class="res-list" id="resList"></div>
+      <!-- Today at a glance: tap a card to see those guests -->
+      <div class="today-cards" id="todayCards"></div>
+      <div class="bar room-tabs">
+        <div class="seg" id="roomTab" role="tablist" aria-label="View">
+          <button type="button" data-tab="timeline" class="active">Calendar by room</button>
+          <button type="button" data-tab="month">Month</button>
+          <button type="button" data-tab="list">List</button>
+        </div>
+        <div class="cal-nav" id="calNav">
+          <button type="button" class="btn btn-ghost btn-small" data-nav="-1" aria-label="Earlier">←</button>
+          <button type="button" class="btn btn-ghost btn-small" data-nav="0">Today</button>
+          <button type="button" class="btn btn-ghost btn-small" data-nav="1" aria-label="Later">→</button>
+          <b class="cal-range" id="calRange"></b>
+        </div>
+      </div>
+      <div class="card tl-card" id="timelineCard">
+        <div class="tl-scroll"><div class="tl" id="timeline"></div></div>
+        <div class="tl-key">
+          <span class="k k-pending">Waiting for confirmation</span><span class="k k-awaiting-payment">Paying with telebirr</span>
+          <span class="k k-confirmed">Confirmed</span><span class="k k-checked-in">Staying now</span><span class="k k-checked-out">Left</span>
+          <span class="k k-oos">Out of service</span>
+          <span class="sub">Tap a booking to open it, or an empty square to book that room.</span>
+        </div>
+      </div>
+      <div class="card month-card" id="monthCard" hidden>
+        <div class="month" id="month"></div>
+        <div class="day-detail" id="dayDetail"></div>
+      </div>
+      <div id="listCard" hidden>
+        <div class="chips" id="resChips" role="group" aria-label="Show"></div>
+        <div class="res-list" id="resList"></div>
+      </div>
+    </section>
+
+    <!-- Breakages: broken, spilled or spoiled; stock items come off the stock -->
+    <section class="view" data-view="breaks" hidden>
+      <div class="bar">
+        <h2>Breakages</h2>
+        <div class="seg" id="breakRange" role="group" aria-label="Period">
+          <button type="button" data-days="1">Today</button><button type="button" data-days="7" class="active">7 days</button><button type="button" data-days="30">30 days</button>
+        </div>
+      </div>
+      <p class="sub" id="breakIntro"></p>
+      <form class="card break-form" id="breakForm" novalidate hidden>
+        <h3>💥 Report a breakage</h3>
+        <div class="break-grid">
+          <label class="field"><span>What?</span><select name="what"></select></label>
+          <label class="field" id="breakOther" hidden><span>What was it?</span><input name="other" maxlength="80" autocomplete="off" placeholder="Wine glass"></label>
+          <label class="field qty-field"><span>How many?</span><span class="with-unit"><input name="qty" type="number" min="0" step="any" value="1" inputmode="decimal"><b id="breakUnit"></b></span></label>
+          <label class="field"><span>What happened?</span><select name="reason"></select></label>
+          <label class="field wide"><span>Note (optional)</span><input name="note" maxlength="200" autocomplete="off" placeholder="Fell from the tray"></label>
+        </div>
+        <p class="sub small" id="breakStockNote"></p>
+        <p class="msg" id="breakMsg" role="alert"></p>
+        <button type="submit" class="btn" id="breakSend">Report</button>
+      </form>
+      <div class="rv-tiles" id="breakTiles"></div>
+      <div class="card"><div class="table-wrap" id="breakList"><p class="none">Loading…</p></div></div>
+    </section>
+
+    <!-- Dishes: the manager adds dishes with their raw materials -->
+    <section class="view" data-view="dishes" hidden>
+      <div class="bar">
+        <h2>Dishes</h2>
+        <input type="search" id="dishSearch" class="search" placeholder="Search dishes" aria-label="Search dishes">
+        <button type="button" class="btn" id="newDishBtn">+ New dish</button>
+      </div>
+      <p class="sub" data-am="አዲስ ምግብ ወይም መጠጥ ሲጨምሩ ወዲያውኑ በአስተናጋጆቹ ዝርዝር ላይ ይታያል፣ ወደ ባሩ ወይም ወደ ወጥ ቤቱ ይሄዳል። አንድ ምግብ የሚወስዳቸውን ጥሬ ዕቃዎች ይጻፉ፦ በእያንዳንዱ ሽያጭ ከመደርደሪያው ይቀነሳሉ፣ መደርደሪያው ሲያንስ ደግሞ ለዕቃ ግምጃ ቤቱ ጥያቄ በራሱ ይላካል።">A new dish or drink shows at once on the waiters' list and goes to the bar or the kitchen. Write the raw materials one serving takes: they come off the shelf with every sale, and when a shelf gets low a request goes to the store by itself.</p>
+      <div class="chips" id="dishCats" role="group" aria-label="Category"></div>
+      <div class="dish-cards" id="dishCards"><p class="none">Loading…</p></div>
+    </section>
+
+    <!-- Offers (on the house): what was given, by whom, to whom; the owner checks each one -->
+    <section class="view" data-view="offers" hidden>
+      <div class="bar">
+        <h2>Offers to clients</h2>
+        <div class="seg" id="offerRange" role="group" aria-label="Period">
+          <button type="button" data-days="1">Today</button>
+          <button type="button" data-days="7" class="active">7 days</button>
+          <button type="button" data-days="30">30 days</button>
+        </div>
+      </div>
+      <p class="sub" data-am="አስተናጋጆች 🎁 በባለቤቱ የተሰጠ ብለው ምልክት ያደረጉባቸው ምግቦች፦ አይከፈልባቸውም። እስኪያጸድቋቸው ድረስ (በአስተናጋጁ ገጽም ላይ) <b>ገና አልተፈቀደም</b> ተብለው ይታያሉ፤ በሚመችዎ ጊዜ <b>አጽድቅ</b>፣ ካልሰጡት ደግሞ <b>እምቢ በል</b> ይጫኑ።">Dishes the waiters marked 🎁 as offered by the owner: they are not billed. They show as <b>Not approved yet</b> (also on the waiter's screen) until you <b>Approve</b> them, whenever you get to it, or <b>Refuse</b> them if you did not offer them.</p>
+      <div class="rv-tiles" id="offerTiles"></div>
+      <div class="card"><div class="table-wrap" id="offerList"><p class="none">Loading…</p></div></div>
+    </section>
+
+    <!-- Guest reviews from the website: publish, hide, reply (admin, general manager, reception; the owner reads) -->
+    <section class="view" data-view="reviews" hidden>
+      <div class="bar">
+        <h2>Reviews</h2>
+        <div class="seg" id="reviewFilter" role="group" aria-label="Show">
+          <button type="button" data-st="New" class="active">Waiting</button>
+          <button type="button" data-st="Published">On the website</button>
+          <button type="button" data-st="Hidden">Hidden</button>
+          <button type="button" data-st="">All</button>
+        </div>
+      </div>
+      <p class="sub">Reviews written on the website wait here until you press <b>Publish</b>. Hide anything rude, false or spam. Your reply is shown under the review on the website.</p>
+      <div class="rv-tiles" id="reviewTiles"></div>
+      <div class="rv-admin" id="reviewList"><p class="none">Loading…</p></div>
     </section>
 
     <!-- Settings (owner): switch online services on and off, telebirr keys -->
     <section class="view" data-view="settings" hidden>
       <div class="bar"><h2>Settings</h2></div>
+      <form class="card gm-card" id="gmForm" novalidate>
+        <h3>What the general manager can use</h3>
+        <p class="sub">Turn each part on or off as needed. A part that is off disappears from the general manager's menu and the server refuses it.</p>
+        <div class="gm-list" id="gmList"><p class="none">Loading…</p></div>
+        <div class="form-foot"><button type="submit" class="btn">Save</button></div>
+        <p class="msg" id="gmMsg" role="alert"></p>
+      </form>
+      <form class="card company-card" id="companyForm" novalidate>
+        <h3>Company details on bills and receipts</h3>
+        <p class="sub">Printed at the top of every bill and receipt from the cashiers, the waiters and the butcher counter, and on the orders to suppliers, with the logo.</p>
+        <p class="warn-text small" id="companyWarn" hidden>⚠ The TIN and the VAT registration number are not filled in yet.</p>
+        <div class="two-fields"><label class="field"><span>Company name</span><input name="name" maxlength="60"></label><label class="field"><span>Name in Amharic</span><input name="am" maxlength="60"></label></div>
+        <div class="two-fields"><label class="field"><span>TIN (tax identification number)</span><input name="tin" maxlength="30" autocomplete="off"></label><label class="field"><span>VAT registration number</span><input name="vatReg" maxlength="30" autocomplete="off"></label></div>
+        <label class="field"><span>Address</span><input name="address" maxlength="160"></label>
+        <div class="two-fields"><label class="field"><span>Phone</span><input name="phone" maxlength="40"></label><label class="field"><span>Email (optional)</span><input name="email" maxlength="80"></label></div>
+        <label class="field"><span>Line at the bottom (optional)</span><input name="footer" maxlength="160" placeholder="Prices include VAT 15%. Keep this receipt."></label>
+        <div class="form-foot"><button type="submit" class="btn">Save</button><button type="button" class="btn btn-ghost" id="companyTest">Print a sample receipt</button></div>
+        <p class="msg" id="companyMsg" role="alert"></p>
+      </form>
       <div class="switches">
         <div class="card switch-card" id="payCard">
           <div><h3>Online payment with telebirr</h3><p class="sub" id="payState">Loading…</p></div>
@@ -205,17 +849,29 @@
 
     <!-- Staff -->
     <section class="view" data-view="staff" hidden>
-      <div class="bar"><h2>Staff accounts</h2><button type="button" class="btn" id="addStaffBtn">+ Add a staff member</button></div>
+      <div class="bar"><h2>Staff accounts</h2><button type="button" class="btn btn-ghost" id="addRoleBtn">+ New role</button><button type="button" class="btn" id="addStaffBtn">+ Add a staff member</button></div>
+      <div class="card staff-pending" id="staffPending" hidden></div>
       <p class="sub" data-am="እያንዳንዱ ሠራተኛ በራሱ የተጠቃሚ ስምና የይለፍ ቃል ይገባል። <b>እንግዳ ተቀባይ</b> ክፍሎችን፣ ወጥ ቤትንና ትዕዛዞችን ያያል።
         <b>የክፍሎች አስተባባሪ</b> ክፍሎችን ብቻ ያያል፦ የትኞቹ ክፍሎች መቼ ክፍት እንደሆኑ፣ ማስያዣዎችን፣ እንግዶችን በስም ወይም በQR ኮድ ማስገባትና ማስወጣት።
-        <b>የወጥ ቤት አስተባባሪ</b> የወጥ ቤት ገጹን ብቻ ያያል፦ የኦንላይን የምግብ ትዕዛዞችና ያለቁ ምግቦች።
-        ከተረጋገጠ በኋላ የክፍል ማስያዣን ወይም የምግብ ትዕዛዝን መሰረዝ የሚችለው ባለቤቱ ብቻ ነው። <b>ባለቤት</b> ሁሉንም ያያል። ዋናው የባለቤት መለያ (የተጠቃሚ ስም <code>owner</code>) በApps Script ውስጥ የተቀመጠውን <code>ADMIN_PASSWORD</code> ይጠቀማል።">Each person signs in with their own user name and password. <b>Reception</b> can use Rooms, Kitchen and Orders.
+        <b>የወጥ ቤት አስተባባሪ</b> የወጥ ቤት ገጹን ብቻ ያያል፦ ከጠረጴዛ የሚመጡ ትዕዛዞች፣ የኦንላይን የምግብ ትዕዛዞችና ያለቁ ምግቦች።
+        <b>አስተናጋጅ</b> ከጠረጴዛዎች ትዕዛዝ ይቀበላል። <b>ባሪስታ</b> የባሩን ትዕዛዞችና የባር ክምችትን ያያል። <b>ሥጋ ቤት ኃላፊ</b> የሥጋ አቅርቦት ጥያቄዎችንና የሥጋ ቤት ቆጣሪን ያያል።
+        <b>ገንዘብ ተቀባይ</b> ከሥጋ ቤት ምግቦች በስተቀር የሁሉንም ክፍያ ይቀበላል፤ <b>የሥጋ ቤት ገንዘብ ተቀባይ</b> የሥጋ ቤት ምግቦችን (ጥሬ ሥጋ፣ ጥብስ) ክፍያ ይቀበላል።
+        <b>ዋና ሥራ አስኪያጅ</b> የእያንዳንዱን ሠራተኛ ገጽ (ምንም ሳይቀይር)፣ KPIንና መሻሻል ያለባቸውን ያያል፤ ለሠራተኞች ሚና ይሰጣል፣ ዕረፍትን ያቅዳል፣ ጠረጴዛዎችን ያዘጋጃል፤ ዋጋዎችን፣ ድምሮችንና ክፍያዎችን ግን አያይም።
+        <b>ባለቤት</b> ገንዘብን ጨምሮ ሁሉም ነገር እንዴት እንደሚሄድ፣ KPIንና በየክፍሉ መሻሻል ያለባቸውን ያያል፤ ምንም አይቀይርም። <b>አስተዳዳሪ</b> የምግብ ዝርዝርን፣ ሠራተኞችንና ቅንብሮችን ጨምሮ ሁሉንም ማድረግ ይችላል።
+        ከተረጋገጠ በኋላ የክፍል ማስያዣን ወይም የምግብ ትዕዛዝን መሰረዝ የሚችለው አስተዳዳሪው ብቻ ነው። ዋናው የአስተዳዳሪ መለያ (የተጠቃሚ ስም <code>admin</code>) በApps Script ውስጥ የተቀመጠውን <code>ADMIN_PASSWORD</code> ይጠቀማል።">Each person signs in with their own user name and password. <b>Reception</b> can use Rooms, Kitchen and Orders.
         A <b>Rooms coordinator</b> sees only Rooms: which rooms are free and when, reservations, and checking guests in and out by name or QR code.
-        A <b>Kitchen coordinator</b> sees only the Kitchen screen: online food orders and sold-out dishes.
-        Only the owner can cancel a room booking or a food order after it has been confirmed.
-        <b>Owner</b> can also see Overview, Menu &amp; photos and Staff. The main owner account (user name <code>owner</code>) uses the
+        A <b>Kitchen coordinator</b> sees only the Kitchen screen: orders from the tables, online food orders and sold-out dishes.
+        A <b>Waiter</b> takes orders at the tables. The <b>Barista</b> sees the bar's orders and the bar stock. The <b>Butcher</b> sees meat supply requests and the butcher counter.
+        The <b>Cashier</b> takes payment for everything except the butcher dishes; the <b>Butcher cashier</b> takes payment for the butcher dishes (raw meat, tibs).
+        The <b>General manager</b> looks at every role's screen (without changing it), sees the KPIs and what to improve, gives staff their roles, plans holidays and sets up the tables, but never sees prices, totals or payments.
+        The <b>Owner</b> sees how everything is going, money included, with KPIs and what to improve per department, but changes nothing.
+        The <b>Admin</b> can do everything, including the menu, staff and settings.
+        Only the admin can cancel a room booking or a food order after it has been confirmed.
+        The main admin account (user name <code>admin</code>) uses the
         <code>ADMIN_PASSWORD</code> set in the Apps Script.</p>
       <div class="card"><div class="table-wrap" id="staffList"></div></div>
+      <div class="card staff-roles" id="staffRoles" hidden></div>
+      <details class="card staff-archive" id="staffArchive" hidden><summary></summary><div class="table-wrap" id="staffArchiveList"></div></details>
     </section>
 
     <!-- Menu -->
@@ -389,10 +1045,275 @@
     <div class="modal-body form-cols one">
       <label class="field"><span>Name</span><input name="name" required></label>
       <label class="field"><span>User name (for signing in)</span><input name="user" required autocapitalize="off" spellcheck="false"></label>
-      <label class="field"><span>Role</span><select name="role"><option value="rooms">Rooms coordinator: rooms and guest check-in</option><option value="butcher">Butcher: meat supply requests</option><option value="kitchen">Kitchen coordinator: food orders</option><option value="reception">Reception: rooms, kitchen and orders</option><option value="owner">Owner: everything</option></select></label>
+      <label class="field"><span>Email (for a forgotten password)</span><input name="email" type="email" maxlength="120" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>Phone</span><input name="phone" type="tel" maxlength="20"></label>
+      <label class="field"><span>Role</span><select name="role"></select></label>
+      <p class="sub small" id="staffRoleHint" hidden>To change the job: <button type="button" class="link" data-goto="team">Team plan → Who does what</button></p>
+      <div class="two-fields">
+        <label class="field"><span>Monthly salary (ETB)</span><input name="salary" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 6000"></label>
+        <label class="field"><span>Started on</span><input name="hired" type="date"></label>
+      </div>
       <label class="field"><span id="pwLabel">Password (at least 8 characters)</span><input name="password" type="text" autocomplete="new-password"></label>
       <label class="check"><input type="checkbox" name="active" checked> Account is active (untick to block sign-in)</label>
       <p class="msg" id="staffMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link danger" id="staffArchiveBtn" hidden>Move to the archive (left / fired)</button><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Cashier: the bill of the table that was tapped -->
+<dialog class="modal small" id="billModal">
+  <div class="modal-head"><h2>Bill</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body" id="billBody"></div>
+</dialog>
+
+<!-- A role of their own (works like a built-in role) -->
+<dialog class="modal small" id="roleModal">
+  <form id="roleForm" novalidate>
+    <div class="modal-head"><h2 id="roleTitle">New role</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <label class="field"><span>Name of the role</span><input name="name" maxlength="40" required placeholder="e.g. Head waiter"></label>
+      <label class="field"><span>Name in Amharic (optional)</span><input name="am" maxlength="40" class="am"></label>
+      <label class="field"><span>Works like (the screens this role gets)</span><select name="base"></select></label>
+      <p class="msg" id="roleMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link danger" id="roleDelete" hidden>Delete this role</button><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Request from the store (bar, kitchen) -->
+<dialog class="modal small" id="reqModal">
+  <form id="reqForm" novalidate>
+    <div class="modal-head"><h2>Request from the store</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <p class="sub">Choose what you need and how many. The inventory person gets it right away.</p>
+      <div id="reqRows"></div>
+      <button type="button" class="btn btn-ghost btn-small" id="reqMore">+ Another item</button>
+      <label class="field" style="margin-top:14px"><span>Note (optional)</span><input name="note" maxlength="300" autocomplete="off"></label>
+      <p class="msg" id="reqMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Send request</button></div>
+  </form>
+</dialog>
+
+<!-- Supply a request (inventory) / confirm what arrived (bar, kitchen) -->
+<dialog class="modal small" id="linesModal">
+  <form id="linesForm" novalidate>
+    <div class="modal-head"><h2 id="linesTitle"></h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <p class="sub" id="linesHelp"></p>
+      <div class="table-wrap"><table class="lines-table"><thead><tr><th>Item</th><th class="num" id="linesColA"></th><th class="num" id="linesColB"></th></tr></thead><tbody id="linesRows"></tbody></table></div>
+      <p class="msg" id="linesMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn" id="linesOk"></button></div>
+  </form>
+</dialog>
+
+<!-- Choose a table (waiter) -->
+<dialog class="modal" id="tableModal">
+  <div class="modal-head"><h2 id="tableModalTitle">Choose table</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body"><p class="join-step" id="joinStep" hidden></p><div class="floor pick" id="tableMap"></div>
+    <p class="join-start"><button type="button" class="btn btn-ghost btn-small" id="joinStart">⇄ Join two tables</button> <span class="sub small">For a big group: two tables become one table, one number, one bill.</span></p></div>
+</dialog>
+
+<!-- telebirr at the table -->
+<dialog class="modal small" id="tpayModal">
+  <div class="modal-head"><h2 id="tpayTitle">Pay with telebirr</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body tpay">
+    <p class="tpay-total" id="tpayTotal"></p>
+    <img id="tpayQr" alt="QR code for the telebirr payment" width="240" height="240">
+    <p class="sub" id="tpayHelp">The guest scans this QR code with their phone camera or the telebirr app and pays.</p>
+    <a class="link" id="tpayLink" target="_blank" rel="noopener">Open the payment page on this phone</a>
+    <p class="tpay-state" id="tpayState" role="status"></p>
+  </div>
+</dialog>
+
+<!-- Put an order on another table (waiter) -->
+<dialog class="modal small" id="moveModal">
+  <form id="moveForm" novalidate>
+    <div class="modal-head"><h2 id="moveTitle">Move to another table</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <p class="sub" id="moveWhat" translate="no"></p>
+      <label class="field"><span>Table</span><select id="moveTable"></select></label>
+      <p class="msg" id="moveMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Receive an order: the order file, then per line "as ordered?" and the price (inventory, admin) -->
+<dialog class="modal" id="recvModal">
+  <form id="recvForm" novalidate>
+    <div class="modal-head"><h2 id="recvTitle">Receive</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <div class="recv-file" id="recvFile"></div>
+      <p class="sub">For each item: did the quantity ordered arrive? Then write the price paid for one.</p>
+      <div id="recvRows"></div>
+      <div class="two-fields"><label class="field"><span>Supplier's invoice no. (optional)</span><input name="invoice" maxlength="40" autocomplete="off"></label>
+        <div class="bill-total"><span>Total paid</span><b id="recvTotal">ETB 0</b></div></div>
+      <p class="msg" id="recvMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Received · into the store</button></div>
+  </form>
+</dialog>
+
+<!-- Change the quantities of a bulk order before it is delivered (butcher cashier) -->
+<dialog class="modal small" id="bulkEditModal">
+  <form id="bulkEditForm" novalidate>
+    <div class="modal-head"><h2 id="bulkEditTitle">Change the order</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body"><p class="sub">Write the new quantities (0 takes the item off). The total and the VAT follow.</p><div id="bulkEditRows"></div>
+      <div class="bill-total"><span>New total</span><b id="bulkEditTotal"></b></div><p class="msg" id="bulkEditMsg" role="alert"></p></div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save the change</button></div>
+  </form>
+</dialog>
+
+<!-- An order to a supplier (inventory, admin) -->
+<dialog class="modal" id="poModal">
+  <form id="poForm" novalidate>
+    <div class="modal-head"><h2>Order to a supplier</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <div class="two-fields">
+        <label class="field"><span>Supplier</span><input name="supplier" maxlength="80" list="poSuppliers" autocomplete="off" required></label>
+        <label class="field"><span>Supplier's phone (optional)</span><input name="phone" type="tel" maxlength="30" autocomplete="off"></label>
+      </div>
+      <datalist id="poSuppliers"></datalist>
+      <div class="two-fields">
+        <label class="field"><span>Needed by (optional)</span><input name="neededBy" type="date"></label>
+        <label class="field"><span>Deliver to (optional)</span><input name="deliverTo" maxlength="160" autocomplete="off" placeholder="Selam Village store"></label>
+      </div>
+      <div class="bar"><p class="lbl-small">What to order</p><button type="button" class="link" id="poLow">＋ Add what is low in the store</button></div>
+      <div id="poLines"></div>
+      <button type="button" class="link" id="poAddLine">＋ Another item</button>
+      <label class="field"><span>Note for the supplier (optional)</span><textarea name="note" maxlength="400" rows="2"></textarea></label>
+      <p class="sub small" id="poContact"></p>
+      <label class="check"><input type="checkbox" name="pdf" checked> Make the PDF now</label>
+      <p class="msg" id="poMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save the order</button></div>
+  </form>
+</dialog>
+
+<!-- A meat supply customer (butcher cashier, admin) -->
+<dialog class="modal small" id="custModal">
+  <form id="custForm" novalidate>
+    <div class="modal-head"><h2 id="custTitle">Add a customer</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <label class="field"><span>Name or business name</span><input name="name" maxlength="80" required autocomplete="off"></label>
+      <label class="field"><span>Phone</span><input name="phone" type="tel" maxlength="30" autocomplete="off"></label>
+      <label class="field"><span>Kind of business (optional)</span><input name="business" maxlength="80" autocomplete="off" placeholder="Hotel, restaurant, butcher shop…"></label>
+      <label class="field"><span>Address (optional)</span><input name="address" maxlength="160" autocomplete="off"></label>
+      <label class="field"><span>TIN (optional)</span><input name="tin" maxlength="30" autocomplete="off"></label>
+      <label class="field"><span>Notes (optional)</span><textarea name="notes" maxlength="300" rows="2" placeholder="Usual order, delivery days…"></textarea></label>
+      <p class="msg" id="custMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link danger" id="custDelBtn" hidden>Remove from the list</button><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Split the bill (waiter): who pays what; telebirr for the chosen items -->
+<dialog class="modal small" id="splitModal">
+  <div class="modal-head"><h2 id="splitTitle">Split the bill</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body" id="splitBody"></div>
+</dialog>
+
+<!-- Holiday (general manager, admin) -->
+<dialog class="modal small" id="leaveModal">
+  <form id="leaveForm" novalidate>
+    <div class="modal-head"><h2>Add holiday</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <label class="field"><span>Staff member</span><select name="user" required></select></label>
+      <label class="field"><span>Type</span><select name="type"><option value="Holiday">Holiday</option><option value="Day off">Day off</option><option value="Sick">Sick</option><option value="Training">Training</option><option value="Other">Other</option></select></label>
+      <label class="field"><span>From</span><input type="date" name="from" required></label>
+      <label class="field"><span>Until (included)</span><input type="date" name="to" required></label>
+      <label class="field"><span>Note (optional)</span><input name="note" maxlength="200"></label>
+      <p class="msg" id="leaveMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Offer (on the house): who offers it and to whom -->
+<dialog class="modal" id="dishModal">
+  <form id="dishForm" novalidate>
+    <div class="modal-head"><h2 id="dishTitle">New dish</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <div class="dish-grid">
+        <label class="field"><span>Name in English</span><input name="en" maxlength="120" autocomplete="off"></label>
+        <label class="field"><span>Name in Amharic</span><input name="am" maxlength="120" autocomplete="off" class="am"></label>
+        <label class="field"><span>Category</span><select name="cat"></select></label>
+        <label class="field"><span>Made at</span><select name="station"></select></label>
+        <label class="field"><span id="dishPriceLabel">Price (ETB)</span><input name="price" type="number" min="0" step="1" inputmode="numeric"></label>
+        <label class="field" id="dishMeat" hidden><span>Meat</span><select name="meat"><option value="">–</option><option value="ox">Ox</option><option value="goat">Goat</option><option value="sheep">Sheep</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="byKg"> Sold by the kilo (price per kg)</label>
+      <label class="check"><input type="checkbox" name="show" checked> Show on the website menu</label>
+      <label class="check"><input type="checkbox" name="order"> Can be ordered online</label>
+      <h3 class="block-title">Raw materials for one serving</h3>
+      <div id="dishLines"></div>
+      <button type="button" class="btn btn-ghost btn-small" id="dishAddLine">+ Add a raw material</button>
+      <p class="msg" id="dishMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn" id="dishSave">Save</button></div>
+  </form>
+</dialog>
+
+<dialog class="modal small" id="offerModal">
+  <form id="offerForm" novalidate>
+    <div class="modal-head"><h2>🎁 Offered by the owner</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <p class="offer-what" id="offerWhat"></p>
+      <p class="sub">This dish is not billed. The owner sees it in their list of offers.</p>
+      <label class="field"><span>Who offers it?</span><select name="by"></select></label>
+      <label class="field" id="offerOther" hidden><span>Name of the person who offers it</span><input name="byOther" maxlength="60" autocomplete="off"></label>
+      <label class="field"><span>Offered to (name of the guest)</span><input name="to" maxlength="60" autocomplete="off" required></label>
+      <p class="msg" id="offerMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link danger" id="offerRemove" hidden>Not an offer</button><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Mark as offer</button></div>
+  </form>
+</dialog>
+
+<!-- Weight for dishes sold by the kilo -->
+<dialog class="modal small" id="kgModal">
+  <div class="modal-head"><h2 id="kgTitle"></h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+  <div class="modal-body">
+    <div class="kg-choices" id="kgChoices"></div>
+    <div class="kg-step"><button type="button" class="icon big" id="kgLess" aria-label="0.5 kg less">−</button><b id="kgValue"></b><button type="button" class="icon big" id="kgMore" aria-label="0.5 kg more">+</button></div>
+    <p class="kg-price" id="kgPrice"></p>
+  </div>
+  <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="button" class="btn" id="kgAdd">Add</button></div>
+</dialog>
+
+<!-- Delivery received -->
+<dialog class="modal small" id="stockInModal">
+  <form id="stockInForm" novalidate>
+    <div class="modal-head"><h2>Delivery received</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <p class="sub">Count what arrived, and write the price you paid for one unit. It is added to the store; the owner sees what was spent.</p>
+      <div class="stock-row stock-head"><span>Item</span><span>How many</span><span>Price per unit (ETB)</span><span>Line total</span><span></span></div>
+      <div id="stockInRows"></div>
+      <p class="stock-in-total">Total paid: <b id="stockInTotal">ETB 0</b></p>
+      <button type="button" class="btn btn-ghost btn-small" id="stockInMore">+ Another item</button>
+      <label class="field" style="margin-top:14px"><span>Supplier or invoice number (optional)</span><input name="ref" maxlength="60" autocomplete="off"></label>
+      <p class="msg" id="stockInMsg" role="alert"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Add to the store</button></div>
+  </form>
+</dialog>
+
+<!-- Stock item (owner) -->
+<dialog class="modal small" id="stockItemModal">
+  <form id="stockItemForm" novalidate>
+    <div class="modal-head"><h2 id="stockItemTitle">New stock item</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body form-cols one">
+      <label class="field"><span>Name</span><input name="name" required maxlength="80" placeholder="e.g. Habesha beer bottle, Teff flour"></label>
+      <label class="field"><span>Used by</span><select name="store"><option value="bar">Bar</option><option value="kitchen">Kitchen</option></select></label>
+      <label class="field"><span>Counted in</span><input name="unit" maxlength="20" placeholder="bottle, can, kg, litre…"></label>
+      <label class="field"><span>Warn when the shelf is at or below</span><input name="lowAt" type="number" min="0" step="any"></label>
+      <label class="field"><span>Warn when the store is at or below</span><input name="storeLowAt" type="number" min="0" step="any"></label>
+      <label class="field" id="buyPriceField"><span>Buying price per unit (ETB)</span><input name="buyPrice" type="number" min="0" step="any"></label>
+      <label class="check"><input type="checkbox" name="active" checked> In use (untick to hide it)</label>
+      <p class="sub" data-am="በምግብ ዝርዝሩ ላይ ያለን መጠጥ ከዚህ ዕቃ ጋር ለማያያዝ <b>ምግብ ዝርዝርና ፎቶዎች</b> ከፍተው <b>ከክምችት የሚቀንሰው</b> በሚለው ስር ይምረጡት።">To link a drink on the menu to this item, open <b>Menu &amp; photos</b> and choose it under <b>Takes from stock</b>.</p>
+      <p class="msg" id="stockItemMsg" role="alert"></p>
     </div>
     <div class="modal-foot"><button type="button" class="link" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
   </form>
@@ -404,8 +1325,22 @@
 <script src="config.js?v=202612021900"></script>
 <script src="i18n.js?v=202612030700"></script>
 <script src="vendor/qrcode.js?v=1.4.4"></script>
-<script src="admin-am.js?v=202612030900"></script>
+<script src="ethcal.js?v=202612050900"></script>
+<script src="admin-am.js?v=202612042300"></script>
 <script src="admin-i18n.js?v=202612030700"></script>
-<script src="admin.js?v=202612030900"></script>
+<script src="admin-floor.js?v=202612042100"></script>
+<script src="admin-reviews.js?v=202612050900"></script>
+<script src="admin-store.js?v=202612041900"></script>
+<script src="admin-offers.js?v=202612041930"></script>
+<script src="admin-breaks.js?v=202612040700"></script>
+<script src="admin-dishes.js?v=202612040800"></script>
+<script src="admin-receipt.js?v=202612050900" defer></script>
+<script src="admin-finance.js?v=202612050940" defer></script>
+<script src="admin-salary.js?v=202612050900" defer></script>
+<script src="admin-po.js?v=202612050900" defer></script>
+<script src="admin-counter.js?v=202612042100" defer></script>
+<script src="admin-meat.js?v=202612050900"></script>
+<script src="admin-reports.js?v=202612050900"></script>
+<script src="admin.js?v=202612050900"></script>
 </body>
 </html>
