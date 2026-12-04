@@ -102,6 +102,8 @@ function floorAction_(data, who) {
     case "deleteBill": deleteBill_(data); return { finance: finance_(data) };
     case "managerFeatures": if (who.role !== "admin") throw new Error("NOT_ALLOWED"); return { features: managerFeatures_() };
     case "saveManagerFeatures": if (who.role !== "admin") throw new Error("NOT_ALLOWED"); saveManagerFeatures_(data); return { features: managerFeatures_() };
+    case "roleScreens": if (who.role !== "admin") throw new Error("NOT_ALLOWED"); return { off: roleOff_() };
+    case "saveRoleScreens": if (who.role !== "admin") throw new Error("NOT_ALLOWED"); saveRoleScreens_(data); return { off: roleOff_() };
     case "saveCompany": return { company: saveCompany_(data, who) };
     case "editBulk": editBulk_(data, who); return { bulk: listBulk_(who) };
     case "buyPlan": return { plan: buyPlan_() };
@@ -2429,4 +2431,25 @@ function managerFeatures_() {
 function saveManagerFeatures_(data) {
   const keys = MANAGER_FEATURES.map(f => f.key), on = Array.isArray(data.on) ? data.on.map(String) : [];
   PropertiesService.getScriptProperties().setProperty("MANAGER_OFF", JSON.stringify(keys.filter(k => on.indexOf(k) < 0)));
+}
+
+
+/* ---------- Every role: the admin turns screens on or off with one click (Settings) ----------
+ * ROLE_OFF = { role: { views: ["bar", ...], all: true|false } }. A screen that is off leaves that role's menu;
+ * with every screen off ("all") the role is switched off: its accounts can sign in but the server refuses everything else. */
+function roleOff_() {
+  try { const o = JSON.parse(PropertiesService.getScriptProperties().getProperty("ROLE_OFF") || "{}"); return o && typeof o === "object" ? o : {}; } catch (err) { return {}; }
+}
+function roleOffViews_(role) {
+  const o = roleOff_()[role] || {}, views = Array.isArray(o.views) ? o.views : [];
+  return role === "manager" ? managerOffViews_().concat(views) : views;
+}
+function roleAllOff_(role) { return !!(roleOff_()[role] || {}).all; }
+function saveRoleScreens_(data) {
+  const role = String(data.role || "");
+  if (ROLES.indexOf(role) < 0 || role === "admin") throw new Error("BAD_ROLE");
+  const views = (Array.isArray(data.off) ? data.off : []).map(String).filter(v => /^[a-z]{2,20}$/.test(v)).slice(0, 60);
+  const o = roleOff_();
+  if (!views.length && !data.all) delete o[role]; else o[role] = { views: views, all: !!data.all };
+  PropertiesService.getScriptProperties().setProperty("ROLE_OFF", JSON.stringify(o));
 }

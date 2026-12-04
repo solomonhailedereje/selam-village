@@ -1,5 +1,6 @@
 /* Selam Village admin: Finance (finance officer, admin; the owner reads the monthly report).
-   Pages: Overview · Taxes & government · Profit by dish · Stock check · All costs · Owed & to pay · Monthly report.
+   Reports (only read, with tabs on top): Overview · Taxes & government · Profit by dish · Stock check · All costs · Monthly report.
+   Work (where things are written): Expenses (admin-reports.js) · Owed & to pay · Enter figures.
    All numbers come from one call ("finance") for the chosen month; the rules are in google-sheet/Finance.gs. */
 (function () {
   "use strict";
@@ -11,7 +12,8 @@
   const fmt2 = n => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
   const etb = n => (A().lang() === "am" ? `${fmt(n)} ብር` : `ETB ${fmt(n)}`);
   const pct = n => (n == null ? "–" : `${n}%`);
-  const VIEWS = ["finance", "fintax", "findishes", "finstock", "fincosts", "finbills", "finreport"];
+  const VIEWS = ["finance", "fintax", "findishes", "finstock", "fincosts", "finbills", "finreport", "finentry"];
+  const REPORTS = [["finance", "Overview", "📊"], ["fintax", "Taxes & government", "🏛"], ["findishes", "Profit by dish", "🍲"], ["finstock", "Stock check", "🔎"], ["fincosts", "All costs", "🧾"], ["finreport", "Monthly report", "📄"]];
   const writes = () => ["finance", "admin"].includes(role());
   const shiftMonth = (m, n) => { const d = new Date(m + "-15T12:00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 7); };
   const monthName = m => { if (A().lang() === "am" && window.EthCal) return EthCal.month(m); try { return new Date(m + "-15T12:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }); } catch (_) { return m; } };
@@ -51,8 +53,22 @@
   function render() {
     if (!fin) return;
     monthBar();
-    ({ finance: renderOverview, fintax: renderTax, findishes: renderDishes, finstock: renderStock, fincosts: renderCosts, finbills: renderBills, finreport: renderReport }[view] || (() => {}))();
+    subTabs();
+    ({ finance: renderOverview, fintax: renderTax, findishes: renderDishes, finstock: renderStock, fincosts: renderCosts, finbills: renderBills, finreport: renderReport, finentry: renderEntry }[view] || (() => {}))();
+    $$(`.view[data-view="${view}"] [data-goto]`).forEach(b => b.addEventListener("click", () => A().openView(b.dataset.goto)));
   }
+  // The report pages, side by side: one row of tabs on top of each (not for the owner, who reads only the monthly report)
+  function subTabs() {
+    const sec = $(`.view[data-view="${view}"]`);
+    if (!sec || !REPORTS.some(r => r[0] === view) || role() === "owner") return;
+    let nav = sec.querySelector(".fin-subtabs");
+    if (!nav) { nav = document.createElement("nav"); nav.className = "fin-subtabs"; sec.querySelector(".bar").after(nav); }
+    nav.setAttribute("aria-label", L("Finance reports"));
+    nav.innerHTML = REPORTS.map(([v, name, icon]) => `<button type="button" data-sub="${v}" class="${v === view ? "active" : ""}"><span aria-hidden="true">${icon}</span> ${esc(L(name))}</button>`).join("");
+    nav.querySelectorAll("[data-sub]").forEach(b => b.addEventListener("click", () => A().openView(b.dataset.sub)));
+  }
+  // a report shows the figure; it is changed on "Enter figures"
+  const editLink = text => (writes() ? `<p class="fin-edit-link"><button type="button" class="link" data-goto="finentry">✏️ ${esc(L(text))}</button></p>` : "");
 
   /* ---------------- Overview ---------------- */
   function renderOverview() {
@@ -96,11 +112,8 @@
           ${tile("Return per year", pct(f.roi.percent), esc(L("profit per year ÷ invested")), f.roi.percent < 0 ? "is-bad" : "")}
           ${tile("Money back in", f.roi.paybackYears ? `${f.roi.paybackYears} ${esc(L("years"))}` : "–", esc(L("at this profit")))}
         </div>` : `<p class="sub">${esc(L("Write how much was invested in the company to see the return on investment."))}</p>`}
-        ${writes() ? `<form class="inline-form" id="finRoiForm"><label class="field"><span>${esc(L("Total invested (ETB)"))}</span><input name="investment" type="number" min="0" step="any" value="${esc(f.settings.investment || "")}"></label>
-          <label class="field"><span>${esc(L("Since"))}</span><input name="investedOn" type="date" value="${esc(f.settings.investedOn || "")}"></label><button class="btn btn-ghost" type="submit">${esc(L("Save"))}</button></form>` : ""}
+        ${editLink(f.roi ? "Change the amount invested" : "Write the amount invested")}
       </section>`;
-    const fr = $("#finRoiForm");
-    if (fr) fr.addEventListener("submit", e => { e.preventDefault(); save("saveFinSettings", { investment: fr.elements.investment.value || 0, investedOn: fr.elements.investedOn.value }); });
   }
 
   /* ---------------- Taxes & government ---------------- */
@@ -122,11 +135,11 @@
           <tr><td>${esc(L("Collected: meat supply"))}</td><td class="num">${etb(v.bulk)}</td></tr>
           <tr><td>${esc(L("Rooms and website food"))} <small class="sub">(${esc(L(v.roomsVat ? "VAT inside the price" : "VAT on top of the price"))})</small></td><td class="num">${etb(v.roomsFood)}</td></tr>
           <tr class="sum"><td>${esc(L("VAT collected (output)"))}</td><td class="num">${etb(v.output)}</td></tr>
-          <tr><td>${esc(L("VAT paid on purchases (input), from suppliers' VAT invoices"))}</td><td class="num">${writes() ? `<form id="finInVat" class="mini-form"><input name="v" type="number" min="0" step="any" value="${v.inputEntered ? esc(v.input) : ""}" placeholder="0"><button class="btn btn-small" type="submit">${esc(L("Save"))}</button></form>` : etb(v.input)}</td></tr>
+          <tr><td>${esc(L("VAT paid on purchases (input), from suppliers' VAT invoices"))}</td><td class="num">${v.inputEntered ? etb(v.input) : `<span class="warn-text">${esc(L("not written yet"))}</span>`}</td></tr>
           <tr class="sum"><td><b>${esc(L(v.credit > 0 ? "VAT credit (carried to next month)" : "VAT to pay"))}</b></td><td class="num"><b>${etb(v.credit > 0 ? v.credit : v.toPay)}</b></td></tr>
         </tbody></table>
         ${!v.inputEntered ? `<p class="warn-text small">⚠ ${esc(L("Write the VAT shown on this month's supplier VAT invoices. At most it would be"))} ${etb(v.inputMax)} ${esc(L("(if every purchase had a VAT invoice)."))}</p>` : ""}
-        ${writes() ? `<label class="check small"><input type="checkbox" id="finRoomsVat"${v.roomsVat ? " checked" : ""}> ${esc(L("Room prices and website food prices already include VAT"))}</label>` : ""}
+        ${editLink("Write the VAT paid on purchases")}
         <p class="sub small">${esc(L("Declare and pay every month, by the end of the next month, even when there is nothing to pay."))}</p></section>
 
       <section class="card"><h3>${esc(L("Salaries: income tax and pension"))}</h3>
@@ -152,7 +165,7 @@
         <p class="sub small">${esc(L("The fiscal year ends on"))} ${esc(t.yearEnd)} (${esc(L("Sene 30"))}); ${esc(L("declare and pay within 4 months, by about"))} ${esc(t.declareBy)}. ${esc(L("Your accountant adjusts for depreciation and items the law does not allow."))}</p></section>
 
       <section class="card"><h3>${esc(L("Withholding tax 3%"))}</h3>
-        ${writes() ? `<label class="check small"><input type="checkbox" id="finWht"${w.agent ? " checked" : ""}> ${esc(L("Selam Village is a withholding agent (registered with the tax office)"))}</label>` : ""}
+        <p class="small">${esc(L(w.agent ? "Selam Village is a withholding agent (registered with the tax office)" : "Not a withholding agent: nothing is kept back."))}</p>${editLink("Change")}
         <p class="sub small">${esc(L("A withholding agent keeps 3% of a payment for goods of 20,000 birr or more, or services of 10,000 birr or more, gives the supplier a receipt and pays it to the tax office."))}</p>
         ${w.rows.length ? `<div class="table-wrap fin-wrap"><table class="money-table"><thead><tr><th>${esc(L("Date"))}</th><th>${esc(L("Supplier"))}</th><th>${esc(L("What"))}</th><th class="num">${esc(L("Amount"))}</th><th class="num">3%</th></tr></thead><tbody>
           ${w.rows.map(x => `<tr><td>${esc(x.day)}</td><td translate="no">${esc(x.to)}</td><td>${esc(x.what)} <small class="sub">${esc(L(x.kind))}</small></td><td class="num">${fmt(x.amount)}</td><td class="num">${fmt2(x.wht)}</td></tr>`).join("")}
@@ -166,12 +179,6 @@
         <li>${esc(L("Keep the books (sales, purchases, payroll, bank) for the tax office; they can check past years."))}</li>
         <li>${esc(L("Excise tax on beer and spirits is paid by the producer, not by Selam Village."))}</li>
       </ul><p class="sub small">${esc(L("Figures are estimates from the data in this system. Check with your accountant or the Ministry of Revenues before you declare: tax laws change."))}</p></section>`;
-    const iv = $("#finInVat");
-    if (iv) iv.addEventListener("submit", e => { e.preventDefault(); save("saveFinSettings", { inputVat: iv.elements.v.value || 0 }); });
-    const rv = $("#finRoomsVat");
-    if (rv) rv.addEventListener("change", () => save("saveFinSettings", { roomsVat: rv.checked }));
-    const wh = $("#finWht");
-    if (wh) wh.addEventListener("change", () => save("saveFinSettings", { withholding: wh.checked }));
   }
 
   /* ---------------- Profit by dish ---------------- */
@@ -182,7 +189,7 @@
     const best = known.filter(d => d.profit > 0).slice(0, 3), losers = known.filter(d => d.profit < 0), thin = known.filter(d => d.profit >= 0 && d.margin != null && d.margin < 30);
     const table = list => `<div class="table-wrap fin-wrap"><table class="money-table"><thead><tr><th>${esc(L("Dish"))}</th><th class="num">${esc(L("Sold"))}</th><th class="num">${esc(L("Offered"))}</th><th class="num">${esc(L("Income"))}</th><th class="num">${esc(L("Cost of one"))}</th><th class="num">${esc(L("Cost"))}</th><th class="num">${esc(L("Profit"))}</th><th class="num">${esc(L("Margin"))}</th></tr></thead><tbody>
       ${list.map(d => `<tr class="${d.profit != null && d.profit < 0 ? "is-loss" : ""}" data-dish="${esc(d.id)}"><td translate="no">${esc(name(d))}${d.how ? `<br><small class="sub">${esc(how(d))}</small>` : ""}</td><td class="num">${fmt2(d.qty)}${d.kg ? " kg" : ""}</td><td class="num">${d.offered ? fmt2(d.offered) : ""}</td><td class="num">${fmt(d.revenue)}</td>
-        <td class="num">${d.kind === "dish" && writes() && d.id ? `<input class="cost-in" data-cost type="number" min="0" step="any" value="${d.how ? esc(d.unitCost) : ""}" placeholder="${esc(L("cost?"))}" aria-label="${esc(L("Cost of one"))}">` : d.how ? fmt2(d.unitCost) : "?"}</td>
+        <td class="num">${d.how ? fmt2(d.unitCost) : `<span class="warn-text">?</span>`}</td>
         <td class="num">${d.how ? fmt(d.cost) : "–"}</td><td class="num">${d.profit == null ? "–" : signed(d.profit)}</td><td class="num">${pct(d.margin)}</td></tr>`).join("")}
     </tbody></table></div>`;
     const dishes = f.dishes.filter(d => d.kind === "dish"), bulk = f.dishes.filter(d => d.kind === "bulk");
@@ -193,9 +200,9 @@
       </div>
       <p class="sub">${esc(L("Cost of one serving: from its recipe at the latest stock prices; meat dishes by the kilo from what the animals cost per kg (last 90 days); otherwise write it by hand. Income is without VAT; offered dishes count as cost without income."))}
         ${f.meatCost.perKg.ox || f.meatCost.perKg.goat || f.meatCost.perKg.sheep ? `<br>${esc(L("Meat per kg"))}: ${["ox", "goat", "sheep"].filter(a => f.meatCost.perKg[a]).map(a => `${esc(L(a))} ${etb(f.meatCost.perKg[a])}`).join(" · ")}` : ""}</p>
-      <section class="card"><h3>${esc(L("Restaurant & bar"))}</h3>${dishes.length ? table(dishes) : `<p class="none">${esc(L("Nothing sold this month."))}</p>`}</section>
+      <section class="card"><h3>${esc(L("Restaurant & bar"))}</h3>${dishes.length ? table(dishes) : `<p class="none">${esc(L("Nothing sold this month."))}</p>`}
+        ${dishes.some(d => !d.how) ? editLink("Write the missing costs (?)") : ""}</section>
       ${bulk.length ? `<section class="card"><h3>${esc(L("Meat supply (bulk)"))}</h3>${table(bulk)}</section>` : ""}`;
-    $$("#finDishes [data-cost]").forEach(inp => inp.addEventListener("change", () => save("saveFinSettings", { dishId: inp.closest("[data-dish]").dataset.dish, dishCost: inp.value })));
   }
 
   /* ---------------- Stock check ---------------- */
@@ -286,6 +293,45 @@
     $$("#finBills [data-del]").forEach(b => b.addEventListener("click", () => { if (confirm(L("Delete this bill?"))) save("deleteBill", { id: b.closest("[data-id]").dataset.id }); }));
   }
 
+  /* ---------------- Enter figures: what the reports cannot know by themselves ---------------- */
+  let entrySaved = "", entryMonth = "";
+  function renderEntry() {
+    // what is typed in the other form, not saved yet, stays when one form is saved
+    const keep = {};
+    ["finInVat", "finRoiForm"].forEach(id => { const fm = $("#" + id); if (fm && id !== entrySaved && entryMonth === fin.month && view === "finentry") [...fm.elements].forEach(x => { if (x.name) keep[id + "." + x.name] = x.type === "checkbox" ? x.checked : x.value; }); });
+    entrySaved = "";
+    const f = fin, v = f.vat, s = f.settings, name = d => (A().lang() === "am" ? d.am || d.name : d.name);
+    const how = d => ({ recipe: L("from the recipe and stock prices"), meat: L("from the animals bought"), entered: L("written by hand") }[d.how] || L("not known: write it"));
+    const dishes = f.dishes.filter(d => d.kind === "dish" && d.id).sort((a, b) => (a.how ? 1 : 0) - (b.how ? 1 : 0));
+    $("#finEntry").innerHTML = `
+      <div class="fin-grid">
+        <form class="card" id="finInVat" novalidate><h3>🏛 ${esc(L("VAT paid on purchases"))} · ${esc(monthName(f.month))}</h3>
+          <p class="sub small">${esc(L("Add up the VAT on this month's supplier VAT invoices. At most it would be"))} ${etb(v.inputMax)}.</p>
+          <label class="field"><span>${esc(L("VAT on purchases (ETB)"))}</span><input name="v" type="number" min="0" step="any" value="${v.inputEntered ? esc(v.input) : ""}" placeholder="0"></label>
+          <label class="check small"><input type="checkbox" name="roomsVat"${v.roomsVat ? " checked" : ""}> ${esc(L("Room prices and website food prices already include VAT"))}</label>
+          <label class="check small"><input type="checkbox" name="withholding"${f.withholding.agent ? " checked" : ""}> ${esc(L("Selam Village is a withholding agent (registered with the tax office)"))}</label>
+          <div class="form-foot"><button class="btn" type="submit">${esc(L("Save"))}</button></div></form>
+        <form class="card" id="finRoiForm" novalidate><h3>💰 ${esc(L("Money invested in the company"))}</h3>
+          <p class="sub small">${esc(L("Used for the return on investment."))}</p>
+          <label class="field"><span>${esc(L("Total invested (ETB)"))}</span><input name="investment" type="number" min="0" step="any" value="${esc(s.investment || "")}"></label>
+          <label class="field"><span>${esc(L("Since"))}</span><input name="investedOn" type="date" value="${esc(s.investedOn || "")}"></label>
+          <div class="form-foot"><button class="btn" type="submit">${esc(L("Save"))}</button></div></form>
+      </div>
+      <section class="card"><h3>🍲 ${esc(L("Cost of one serving"))}</h3>
+        <p class="sub small">${esc(L("Dishes sold this month. Write the cost where it is not known; a cost written here replaces the one from the recipe. Empty it to go back to the recipe."))}</p>
+        ${dishes.length ? `<div class="table-wrap fin-wrap"><table class="money-table entry-dishes"><thead><tr><th>${esc(L("Dish"))}</th><th>${esc(L("Cost from"))}</th><th class="num">${esc(L("Cost of one (ETB)"))}</th></tr></thead><tbody>
+          ${dishes.map(d => `<tr class="${d.how ? "" : "need"}" data-dish="${esc(d.id)}"><td translate="no">${esc(name(d))}</td><td class="sub small">${esc(how(d))}</td>
+            <td class="num"><input data-cost type="number" min="0" step="any" value="${d.how ? esc(d.unitCost) : ""}" placeholder="${esc(L("cost?"))}" aria-label="${esc(L("Cost of one"))}"></td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="none">${esc(L("Nothing sold this month."))}</p>`}</section>`;
+    entryMonth = f.month;
+    Object.keys(keep).forEach(k => { const [id, n] = k.split("."), x = $("#" + id).elements[n]; if (x.type === "checkbox") x.checked = keep[k]; else x.value = keep[k]; });
+    const iv = $("#finInVat");
+    iv.addEventListener("submit", e => { e.preventDefault(); entrySaved = "finInVat"; save("saveFinSettings", { inputVat: iv.elements.v.value || 0, roomsVat: iv.elements.roomsVat.checked, withholding: iv.elements.withholding.checked }); });
+    const fr = $("#finRoiForm");
+    fr.addEventListener("submit", e => { e.preventDefault(); entrySaved = "finRoiForm"; save("saveFinSettings", { investment: fr.elements.investment.value || 0, investedOn: fr.elements.investedOn.value }); });
+    $$("#finEntry [data-cost]").forEach(inp => inp.addEventListener("change", () => save("saveFinSettings", { dishId: inp.closest("[data-dish]").dataset.dish, dishCost: inp.value })));
+  }
+
   /* ---------------- Monthly report (screen + print with the company's header) ---------------- */
   function reportHtml() {
     const f = fin, v = f.vat, p = f.payroll, row = (k, n, b) => `<tr${b ? ' class="b"' : ""}><td>${esc(L(k))}</td><td class="n">${typeof n === "number" ? fmt(n) : n}</td></tr>`;
@@ -340,6 +386,34 @@
   });
   addEventListener("admin:stop", () => { fin = null; view = ""; month = new Date().toISOString().slice(0, 7); });
   $$(".lang-switch button").forEach(b => b.addEventListener("click", () => setTimeout(() => { if (fin && VIEWS.includes(view)) render(); }, 0)));
+
+  /* ---------------- Settings (admin): the screens of every role, one click each ---------------- */
+  const ROLE_LIST = ["owner", "manager", "finance", "reception", "rooms", "kitchen", "butcher", "waiter", "barista", "cashier", "meatcashier", "inventory"];
+  let roleOff = {}, roleSel = "waiter";
+  // the screens a role has: the menu buttons that name it (data-roles)
+  const screensOf = r => $$(".views button[data-roles]").filter(b => b.dataset.roles.split(" ").includes(r))
+    .map(b => ({ view: b.dataset.view, name: b.cloneNode(true).childNodes[0].textContent.trim(), icon: b.dataset.icon || "" }));
+  async function loadRoles() {
+    try { roleOff = (await A().api("roleScreens")).off || {}; paintRoles(); } catch (err) { $("#roleMsg").textContent = err.message; }
+  }
+  function paintRoles() {
+    const name = r => A().roleName(r), isOff = r => !!(roleOff[r] && roleOff[r].all);
+    $("#roleChips").innerHTML = ROLE_LIST.map(r => `<button type="button" data-role="${r}" class="${r === roleSel ? "active" : ""}${isOff(r) ? " is-off" : ""}">${esc(L(name(r)))}${isOff(r) ? ` · ${esc(L("off"))}` : ""}</button>`).join("");
+    $$("#roleChips [data-role]").forEach(b => b.addEventListener("click", () => { roleSel = b.dataset.role; paintRoles(); }));
+    const list = screensOf(roleSel), o = roleOff[roleSel] || { views: [], all: false }, off = o.views || [];
+    $("#roleHead").innerHTML = `<label class="gm-switch role-all"><input type="checkbox" id="roleAll"${o.all ? "" : " checked"}><span><b>${esc(L(name(roleSel)))}</b>: ${esc(L(o.all ? "switched off: these staff can't use anything" : "switched on"))}</span></label>`;
+    $("#roleList").innerHTML = list.length ? list.map(s => `<label class="gm-switch${o.all ? " is-dim" : ""}"><input type="checkbox" value="${esc(s.view)}"${off.includes(s.view) ? "" : " checked"}${o.all ? " disabled" : ""}><span>${s.icon} ${esc(L(s.name))}</span></label>`).join("")
+      : `<p class="none">${esc(L("This role has no screens of its own."))}</p>`;
+    if (roleSel === "manager") $("#roleList").insertAdjacentHTML("beforeend", `<p class="sub small" style="grid-column:1/-1">${esc(L("More switches for the general manager are in the next box."))}</p>`);
+    const saveNow = async () => {
+      const data = { role: roleSel, all: !$("#roleAll").checked, off: $$("#roleList input:not(:checked)").map(x => x.value) };
+      try { roleOff = (await A().api("saveRoleScreens", data)).off || {}; paintRoles(); A().toast(L("Saved.")); }
+      catch (err) { $("#roleMsg").textContent = err.message; loadRoles(); }
+    };
+    $("#roleAll").addEventListener("change", saveNow);
+    $$("#roleList input").forEach(x => x.addEventListener("change", saveNow));
+  }
+  addEventListener("admin:view", e => { if (e.detail === "settings" && A().isAdmin()) loadRoles(); });
 
   /* ---------------- Settings (admin): what the general manager can use ---------------- */
   const gm = $("#gmForm");

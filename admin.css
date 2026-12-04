@@ -1198,3 +1198,64 @@ dialog.modal.wide { width: min(980px, 96vw); }
 .field .et-date, .et-date { display: flex; gap: 6px; flex-wrap: nowrap; }
 .et-date select { width: auto; min-width: 0; flex: 1 1 auto; margin: 0; }
 .et-date select:nth-of-type(2) { flex-grow: 2; }
+
+/* ===== Owner and finance officer: main screens in a bar at the bottom (every screen size), the rest behind "⋯ More" ===== */
+body.dock .views:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; order: 0; flex-basis: auto; margin: 0; display: flex; justify-content: center; gap: 0;
+  background: var(--white); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.06); padding: 0 0 env(safe-area-inset-bottom); overflow: visible; }
+body.dock-has-more .views:not([hidden]) { padding-right: 92px; }
+body.dock .views button.in-more { display: none; }
+body.dock .views button { flex: 0 1 180px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 10px; font-size: .82rem;
+  border-bottom: 0; border-top: 3px solid transparent; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.dock .views button.active { border-top-color: var(--accent); color: var(--accent); font-weight: 700; }
+body.dock .views button[data-icon]::before { margin: 0; font-size: 1.45rem; line-height: 1.2; }
+body.dock .views .badge { position: absolute; top: 4px; left: calc(50% + 10px); }
+body.dock .views + * { margin-left: auto; }
+body.dock main { padding-bottom: 120px; }
+.dock-more { position: fixed; right: 0; bottom: 0; width: 92px; z-index: 41; }
+.dock-more[hidden] { display: none; }
+#moreBtn { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px calc(10px + env(safe-area-inset-bottom)); background: var(--white);
+  border: 0; border-top: 3px solid transparent; border-left: 1px solid var(--line); font: inherit; font-size: .82rem; color: var(--muted); cursor: pointer; position: relative; }
+#moreBtn .more-ico { font-size: 1.45rem; line-height: 1.2; font-weight: 800; letter-spacing: 1px; }
+#moreBtn.active, #moreBtn[aria-expanded="true"] { border-top-color: var(--accent); color: var(--accent); font-weight: 700; }
+#moreBtn .dot { position: absolute; top: 8px; right: 22px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.more-menu { position: absolute; right: 8px; bottom: calc(100% + 8px); min-width: 250px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+.more-menu[hidden] { display: none; }
+.more-menu button { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 12px; background: none; border: 0; border-radius: 8px;
+  font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.more-menu button:hover, .more-menu button.active { background: #f6efe6; }
+.more-menu button.active { font-weight: 700; color: var(--accent); }
+/* Finance reports: one row of tabs on top of every report page */
+.fin-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.fin-subtabs button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--white); font: inherit; font-size: .9rem; cursor: pointer; color: var(--ink); }
+.fin-subtabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.fin-edit-link { margin: 10px 0 0; }
+.entry-dishes input { width: 110px; text-align: right; }
+.entry-dishes tr.need td { background: #fff6ec; }
+
+/* Settings: screens for each role */
+.role-card { margin-bottom: 18px; } .role-card h3 { margin: 0 0 4px; }
+.role-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.role-chips button { padding: 7px 13px; border: 1px solid var(--line); border-radius: 18px; background: var(--white); font: inherit; font-size: .9rem; cursor: pointer; }
+.role-chips button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.role-chips button.is-off:not(.active) { color: #b42318; border-style: dashed; }
+.role-all { background: #faf7f2; }
+.gm-switch.is-dim { opacity: .5; }
+
+.add-who { display: block; font-size: .78em; color: var(--muted); font-weight: 400; margin-left: 1.6em; }
+.add-menu { min-width: 250px; }
+
+/* ===== Phones: nothing cut off ===== */
+@media (max-width: 800px) {
+  /* two or three choices: full width, the words wrap instead of hiding off the edge */
+  .seg:not(:has(> button:nth-child(4))) { display: flex; width: 100%; overflow: visible; }
+  .seg:not(:has(> button:nth-child(4))) > button { flex: 1 1 0; white-space: normal; line-height: 1.25; padding: 9px 8px; }
+}
+@media (max-width: 600px) {
+  /* the owner's and finance officer's bottom bar: short lines instead of cut words */
+  body.dock .views button { white-space: normal; text-overflow: clip; font-size: .7rem; line-height: 1.15; padding: 8px 2px 9px; }
+  body.dock-has-more .views:not([hidden]) { padding-right: 64px; }
+  .dock-more { width: 64px; }
+  #moreBtn { font-size: .7rem; }
+  #moreBtn .dot { right: 14px; }
+}

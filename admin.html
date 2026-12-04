@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=202612050930">
+  <link rel="stylesheet" href="admin.css?v=202612051300">
   <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
 </head>
 <body>
@@ -84,12 +84,13 @@
       <button type="button" data-view="meatorders" data-roles="owner" data-group="reports">Bulk meat orders <span class="badge" id="planBadge" hidden></span></button>
       <button type="button" data-view="meatbuy" data-roles="owner" data-group="reports">Meat bought</button>
       <button type="button" data-view="salaries" data-roles="owner" data-group="reports">Salaries <span class="badge" id="salBadge" hidden></span></button>
-      <button type="button" data-view="finance" data-roles="finance" data-group="finance">Finance overview</button>
+      <button type="button" data-view="finance" data-roles="finance" data-group="finance">Finance reports</button>
       <button type="button" data-view="fintax" data-roles="finance" data-group="finance">Taxes &amp; government</button>
       <button type="button" data-view="findishes" data-roles="finance" data-group="finance">Profit by dish</button>
       <button type="button" data-view="finstock" data-roles="finance" data-group="finance">Stock check</button>
       <button type="button" data-view="fincosts" data-roles="finance" data-group="finance">All costs</button>
       <button type="button" data-view="finbills" data-roles="finance" data-group="finance">Owed &amp; to pay</button>
+      <button type="button" data-view="finentry" data-roles="finance" data-group="finance">Enter figures</button>
       <button type="button" data-view="finreport" data-roles="finance owner" data-group="finance">Monthly finance report</button>
       <button type="button" data-view="expenses" data-roles="finance" data-group="finance">Expenses</button>
       <button type="button" data-view="overview" data-admin data-group="reports">Website &amp; orders</button>
@@ -122,15 +123,21 @@
       <button type="button" data-view="settings" data-admin data-group="setup">Settings</button>
     </nav>
     <div class="add-wrap" id="addWrap" hidden>
-      <button type="button" class="btn add-btn" id="addBtn" aria-haspopup="true" aria-expanded="false">＋ <span>Add</span></button>
+      <button type="button" class="btn add-btn" id="addBtn" aria-haspopup="true" aria-expanded="false">＋ <span>Roles</span></button>
       <div class="nav-menu add-menu" id="addMenu" hidden></div>
     </div>
     <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="am">አማ</button></div>
     <span class="who" id="who"></span>
     <button type="button" class="link" id="logout">Sign out</button>
   </header>
+  <!-- Owner and finance officer: the screens not in the bottom bar (monthly pages) -->
+  <div class="dock-more" id="dockMore" hidden>
+    <div class="more-menu" id="moreMenu" hidden></div>
+    <button type="button" id="moreBtn" aria-haspopup="true" aria-expanded="false"><span class="more-ico" aria-hidden="true">⋯</span><small>More</small><span class="dot" id="moreDot" hidden></span></button>
+  </div>
 
   <main>
+    <p class="card warn-box views-off" id="viewsOff" hidden>The admin has switched off the screens for your role. Ask the admin if you need them.</p>
     <!-- Overview -->
     <!-- Reports: how things are going, one page per area -->
     <section class="view" data-view="reports" hidden>
@@ -317,6 +324,11 @@
       <div class="bar"><h2>Owed &amp; to pay</h2><div class="month-nav fin-month"></div></div>
       <p class="sub">What customers owe us and what we have to pay, with the dates.</p>
       <div class="fin-body" id="finBills"></div>
+    </section>
+    <section class="view" data-view="finentry" hidden>
+      <div class="bar"><h2>Enter figures</h2><div class="month-nav fin-month"></div></div>
+      <p class="sub">Figures the system cannot know by itself. The reports use them.</p>
+      <div class="fin-body" id="finEntry"></div>
     </section>
     <section class="view" data-view="finreport" hidden>
       <div class="bar"><h2>Monthly finance report</h2><div class="month-nav fin-month"></div></div>
@@ -783,6 +795,14 @@
     <!-- Settings (owner): switch online services on and off, telebirr keys -->
     <section class="view" data-view="settings" hidden>
       <div class="bar"><h2>Settings</h2></div>
+      <section class="card role-card" id="roleScreens">
+        <h3>Screens for each role</h3>
+        <p class="sub">Pick a role, then click a screen to turn it on or off. It is saved at once; staff see the change when they next open the page.</p>
+        <div class="role-chips" id="roleChips"></div>
+        <div class="role-head" id="roleHead"></div>
+        <div class="gm-list" id="roleList"><p class="none">Loading…</p></div>
+        <p class="msg" id="roleMsg" role="alert"></p>
+      </section>
       <form class="card gm-card" id="gmForm" novalidate>
         <h3>What the general manager can use</h3>
         <p class="sub">Turn each part on or off as needed. A part that is off disappears from the general manager's menu and the server refuses it.</p>
@@ -1326,7 +1346,7 @@
 <script src="i18n.js?v=202612030700"></script>
 <script src="vendor/qrcode.js?v=1.4.4"></script>
 <script src="ethcal.js?v=202612050900"></script>
-<script src="admin-am.js?v=202612042300"></script>
+<script src="admin-am.js?v=202612051200"></script>
 <script src="admin-i18n.js?v=202612030700"></script>
 <script src="admin-floor.js?v=202612042100"></script>
 <script src="admin-reviews.js?v=202612050900"></script>
@@ -1335,12 +1355,12 @@
 <script src="admin-breaks.js?v=202612040700"></script>
 <script src="admin-dishes.js?v=202612040800"></script>
 <script src="admin-receipt.js?v=202612050900" defer></script>
-<script src="admin-finance.js?v=202612050940" defer></script>
-<script src="admin-salary.js?v=202612050900" defer></script>
+<script src="admin-finance.js?v=202612051100" defer></script>
+<script src="admin-salary.js?v=202612051100" defer></script>
 <script src="admin-po.js?v=202612050900" defer></script>
 <script src="admin-counter.js?v=202612042100" defer></script>
-<script src="admin-meat.js?v=202612050900"></script>
+<script src="admin-meat.js?v=202612051100"></script>
 <script src="admin-reports.js?v=202612050900"></script>
-<script src="admin.js?v=202612050900"></script>
+<script src="admin.js?v=202612051200"></script>
 </body>
 </html>

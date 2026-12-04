@@ -456,3 +456,17 @@ New file **ethcal.js**, loaded by every page (website and admin). While a page i
 - date fields become Ethiopian day / month / year choices (the system still stores the Gregorian date);
 - the booking confirmation email with the QR code, for a guest who booked in Amharic, gives the dates in the Ethiopian calendar.
 Switching to English shows Gregorian dates again.
+
+## Screens for each role (Settings)
+
+In **Settings → Screens for each role** the admin picks a role and clicks a screen to turn it on or off; it is saved at once
+(script property `ROLE_OFF`). A screen that is off leaves that role's menu. Unticking the role's own line switches the whole
+role off: its staff can still sign in, see a short note, and the server refuses everything else (`ROLE_OFF`). The general
+manager keeps the extra box below, which also blocks the server actions of each part.
+
+## Owner and finance officer: bottom bar
+
+The owner gets a bar at the bottom with Reports, Bulk meat orders, Meat bought and Offers to clients; Salaries and the
+monthly finance report are under **⋯ More**. The finance officer's bar has **Finance reports** (Overview, Taxes,
+Profit by dish, Stock check, All costs, Monthly report, as tabs on top: read only), then the places where things are
+written: **Owed & to pay**, **Enter figures** (VAT on purchases, withholding agent, money invested, cost of dishes) and **Expenses**.

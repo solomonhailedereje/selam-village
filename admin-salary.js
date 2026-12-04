@@ -43,7 +43,7 @@
   $("#salPrev").addEventListener("click", () => shift(-1));
   $("#salNext").addEventListener("click", () => shift(1));
   addEventListener("admin:view", e => { if (e.detail === "salaries" && ["owner", "admin"].includes(role())) load(); });
-  addEventListener("admin:start", () => { if (role() === "owner") A().api("listSalaries", { month: thisMonth() }).then(d => { const n = d.salaries.rows.filter(r => !r.paid).length; $("#salBadge").hidden = !n; $("#salBadge").textContent = n; }).catch(() => {}); });
+  addEventListener("admin:start", () => { if (["owner", "admin"].includes(role())) A().api("listSalaries", { month: thisMonth() }).then(d => { const n = d.salaries.rows.filter(r => !r.paid).length; $("#salBadge").hidden = !n; $("#salBadge").textContent = n; }).catch(() => {}); });
   addEventListener("admin:stop", () => { sal = null; month = thisMonth(); });
   $$(".lang-switch button").forEach(b => b.addEventListener("click", () => setTimeout(() => { if (sal && !$('.view[data-view="salaries"]').hidden) render(); }, 0)));
 })();

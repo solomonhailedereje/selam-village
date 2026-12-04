@@ -247,8 +247,9 @@ function admin_(data) {
     const out_ = obj => json_(who.role === "manager" ? noMoney_(obj) : obj);
     if (who.role !== "admin" && (ROLE_ACTIONS[who.role] || []).indexOf(data.action) < 0) throw new Error("NOT_ALLOWED");
     if (who.role === "manager" && managerBlocked_(data.action)) throw new Error("NOT_ALLOWED"); // a part the admin turned off
+    if (who.role !== "admin" && data.action !== "me" && roleAllOff_(who.role)) throw new Error("ROLE_OFF"); // the whole role is switched off
     switch (data.action) {
-      case "me": return out_({ ok: true, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "manager" ? managerOffViews_() : [] });
+      case "me": return out_({ ok: true, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) });
       case "dashboard": return out_(Object.assign({ ok: true }, dashboard_(data.days)));
       case "orders": return out_({ ok: true, orders: orders_(who), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
       case "setStatus": setStatus_(data, who); return out_({ ok: true });
@@ -384,7 +385,7 @@ function login_(data) {
   }
   const token = Utilities.getUuid();
   cache.put("sess:" + token, JSON.stringify(who), 21600); // 6 hours, renewed while in use
-  return { token: token, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "manager" ? managerOffViews_() : [] };
+  return { token: token, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) };
 }
 
 function session_(token) {

@@ -34,6 +34,7 @@
     SESSION_EXPIRED: "You have been signed out. Please sign in again.",
     OWNER_ONLY: "Only an admin account can do this.",
     NOT_ALLOWED: "Your account can't do this. Ask the admin.",
+    ROLE_OFF: "The admin has switched off the screens for your role. Ask the admin if you need them.", BAD_ROLE: "Unknown role.",
     OWNER_CANCEL: "Only the admin can cancel after a booking or order has been confirmed. Ask the admin.",
     DOC_REQUIRED: "Please attach the guest's ID document (a photo or a PDF).",
     DOC_TOO_LARGE: "The ID document is too large. Use a photo, or a PDF under 5 MB.",
@@ -126,6 +127,8 @@
     try { data = await res.json(); } catch (_) { throw new Error("The Google Sheet sent an unexpected answer. Is the Apps Script deployed as a web app?"); }
     if (!data.ok) {
       if (data.error === "SESSION_EXPIRED") signOut(ERRORS.SESSION_EXPIRED);
+      // the whole role was switched off while signed in: one note on the page instead of errors everywhere
+      if (data.error === "ROLE_OFF" && session && !session.roleOff) { session.roleOff = true; sessionStorage.setItem("selam-admin", JSON.stringify(session)); hideOff(); }
       throw new Error(errorText(data.error));
     }
     return data;
@@ -150,7 +153,7 @@
     $("#loginMsg").textContent = "Signing in…";
     try {
       const d = await api("login", { user: loginForm.elements.user.value.trim(), password: loginForm.elements.password.value });
-      session = { token: d.token, name: d.name, role: d.role, user: d.user, title: d.title || "", offViews: d.offViews || [] };
+      session = { token: d.token, name: d.name, role: d.role, user: d.user, title: d.title || "", offViews: d.offViews || [], roleOff: !!d.roleOff };
       sessionStorage.setItem("selam-admin", JSON.stringify(session));
       try { localStorage.setItem("selam-admin-ignore", loginForm.elements.ignore.checked ? "1" : "0"); } catch (_) {}
       showApp();
@@ -260,10 +263,13 @@
   window.SelamAdmin = { api, toast, esc, L, lang: () => I18N.lang(), session: () => session, can, isAdmin, beep: () => beep(), openView: n => openView(n), hbars, barChart, dayLabel,
     qrDataUrl: (t, px) => qrDataUrl(t, px), roleName: r => ROLE_NAMES[r] || r };
 
-  // parts of the general manager's work the admin turned off: not in their menu
+  // screens the admin switched off for this role (Settings): not in the menu; with none left, a short note instead
   function hideOff() {
-    if (!session || session.role !== "manager") return;
+    if (!session || isAdmin()) { $("#viewsOff").hidden = true; return; }
     (session.offViews || []).forEach(v => $$(`.views [data-view="${v}"]`).forEach(b => { b.hidden = true; }));
+    const none = session.roleOff || !$$(".views [data-view]").some(b => !b.hidden);
+    $("#viewsOff").hidden = !none;
+    if (none) $$(".view").forEach(v => { v.hidden = true; });
   }
   // The Ethiopian calendar while the page is in Amharic (ethcal.js): dates on screen and date fields
   if (window.EthCal) {
@@ -278,11 +284,11 @@
     $$("[data-admin]").forEach(b => { b.hidden = !isAdmin(); });
     $$("[data-roles]").forEach(b => { b.hidden = !can(b.dataset.roles); });
     hideOff();
-    // the general manager: the admin may have turned parts on or off since the last sign-in
-    if (session.role === "manager") api("me").then(d => {
+    // the admin may have turned screens on or off since the last sign-in
+    if (!isAdmin()) api("me").then(d => {
       const now = d.offViews || [];
-      if (now.join() === (session.offViews || []).join()) return;
-      session.offViews = now; sessionStorage.setItem("selam-admin", JSON.stringify(session));
+      if (now.join() === (session.offViews || []).join() && !!d.roleOff === !!session.roleOff) return;
+      session.offViews = now; session.roleOff = !!d.roleOff; sessionStorage.setItem("selam-admin", JSON.stringify(session));
       $$("[data-roles]").forEach(b => { b.hidden = !can(b.dataset.roles); });
       hideOff(); setupNav();
       const cur = $(".views [data-view].active");
@@ -300,6 +306,7 @@
     const FIRST = { admin: "reports", owner: "reports", manager: "reports", finance: "finance", inventory: "store", kitchen: "kitchen", butcher: "butcher", waiter: "waiter", barista: "bar", cashier: "cashier", meatcashier: "cashier" };
     const firstView = FIRST[session.role] || "rooms", fb = $(`.views [data-view="${firstView}"]`);
     openView(fb && fb.hidden ? (($$(".views [data-view]").find(b => !b.hidden) || fb).dataset.view) : firstView);
+    hideOff();
     if (isAdmin()) loadDashboard();
     if (["waiter", "barista", "cashier", "meatcashier", "manager", "owner", "finance"].includes(session.role)) { $("#foodBadge").hidden = true; return; }
     if (butcher) {
@@ -325,10 +332,56 @@
   const ICONS = { reports: "📊", overview: "🌐", depts: "🏢", kpi: "🏅", rooms: "🛏", kitchen: "🍳", waiter: "📝", bar: "🍹", butcher: "🥩",
     cashier: "💵", orders: "🧾", stock: "📦", store: "🏬", breaks: "💥", staff: "👥", leave: "🌴", tables: "🪑", dishes: "🍽", menu: "📷",
     offers: "🎁", reviews: "⭐", settings: "⚙️", team: "🗂", expenses: "🧾", meatbuy: "🐂", bulk: "🥩", counter: "🔪", salaries: "💵", meatorders: "🗓", bulkdebts: "📒",
-    finance: "💼", fintax: "🏛", findishes: "🍲", finstock: "🔎", fincosts: "🧾", finbills: "📑", finreport: "📄", suporders: "🛒", storereq: "📥", storelog: "🕘" };
+    finance: "💼", fintax: "🏛", findishes: "🍲", finstock: "🔎", fincosts: "🧾", finbills: "📑", finreport: "📄", finentry: "✏️", suporders: "🛒", storereq: "📥", storelog: "🕘" };
   $$(".views button").forEach(b => { b.dataset.icon = ICONS[b.dataset.view] || "•"; });
+  // The owner and the finance officer: their main screens in a bar fixed at the bottom (phone and computer); the rest behind "⋯ More".
+  // under: screens reached from inside another one (the finance reports have their own tabs on top), so not in "More" either.
+  const DOCK = {
+    owner: { main: ["reports", "meatorders", "meatbuy", "offers"] },
+    finance: { main: ["finance", "expenses", "finbills", "finentry"], under: { finance: ["fintax", "findishes", "finstock", "fincosts", "finreport"] } },
+  };
+  const dockOf = () => (session && DOCK[session.role]) || null;
+  const parentOf = name => { const d = dockOf(); return d && d.under ? Object.keys(d.under).find(k => d.under[k].includes(name)) || "" : ""; };
+  const moreTabs = () => { const d = dockOf(); return d ? tabs().filter(b => !d.main.includes(b.dataset.view) && !parentOf(b.dataset.view)) : []; };
+  function setupDock() {
+    const d = dockOf();
+    document.body.classList.toggle("dock", !!d);
+    $$(".views button").forEach(b => b.classList.toggle("in-more", !!d && !d.main.includes(b.dataset.view)));
+    const more = moreTabs();
+    document.body.classList.toggle("dock-has-more", more.length > 0);
+    $("#dockMore").hidden = !more.length;
+    closeMore();
+    return !!d;
+  }
+  function paintMore() {
+    $("#moreMenu").innerHTML = moreTabs().map(b => {
+      const badge = b.querySelector(".badge");
+      return `<button type="button" data-go="${b.dataset.view}" class="${b.classList.contains("active") ? "active" : ""}"><span><span class="mi" aria-hidden="true">${b.dataset.icon || ""}</span> ${esc(label(b))}</span>${badge && !badge.hidden ? ` <span class="badge">${esc(badge.textContent)}</span>` : ""}</button>`;
+    }).join("");
+    $$("#moreMenu [data-go]").forEach(x => x.addEventListener("click", () => { closeMore(); openView(x.dataset.go); }));
+  }
+  function closeMore() { $("#moreMenu").hidden = true; $("#moreBtn").setAttribute("aria-expanded", "false"); }
+  $("#moreBtn").addEventListener("click", e => {
+    e.stopPropagation();
+    const open = $("#moreMenu").hidden;
+    if (open) paintMore();
+    $("#moreMenu").hidden = !open;
+    $("#moreBtn").setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", e => { if (!e.target.closest("#dockMore")) closeMore(); });
+  addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
+  setInterval(() => { if (session && !$("#dockMore").hidden) $("#moreDot").hidden = !moreTabs().some(b => { const x = b.querySelector(".badge"); return x && !x.hidden; }); }, 2000);
+  addEventListener("admin:stop", () => { document.body.classList.remove("dock", "dock-has-more"); $("#dockMore").hidden = true; });
   // Most staff have two to five screens: plain tabs (at the bottom on a phone). Only the manager and admin need the grouped menu.
   function setupNav() {
+    if (setupDock()) {
+      $(".views").hidden = false;
+      document.body.classList.remove("tabbar");
+      $("#navWrap").hidden = true;
+      $("#navMenu").hidden = true;
+      paintAddMenu();
+      return;
+    }
     const n = tabs().length, menuMode = n > 5;
     $(".views").hidden = n <= 1 || menuMode;
     document.body.classList.toggle("tabbar", n > 1 && !menuMode);
@@ -337,37 +390,34 @@
     paintAddMenu();
   }
 
-  /* ---- "＋ Add": whatever can be added, from any screen, without hunting for the right page ---- */
+  /* ---- "＋": straight to the screen of the role that does the work (no form opened first) ---- */
   const ADDS = [
-    { label: "Booking", icon: "🛏", view: "rooms", btn: "#newResBtn", roles: [] },
-    { label: "Dish", icon: "🍽", view: "dishes", btn: "#newDishBtn", roles: [] },
-    { label: "Staff member", icon: "👤", view: "staff", btn: "#addStaffBtn", roles: [] },
-    { label: "Holiday", icon: "🌴", view: "leave", btn: "#leaveAddBtn", roles: [] },
-    { label: "Role", icon: "🏷", view: "staff", btn: "#addRoleBtn", roles: [] },
-    { label: "Delivery to the store", icon: "🚚", view: "store", btn: "#stockInBtn", roles: [] },
-    { label: "Stock item", icon: "📦", view: "store", btn: "#stockAddBtn", roles: [] },
+    { label: "Bookings", who: "Rooms coordinator", icon: "🛏", view: "rooms" },
+    { label: "Kitchen", who: "Kitchen coordinator", icon: "🍳", view: "kitchen" },
+    { label: "Take orders", who: "Waiter", icon: "📝", view: "waiter" },
+    { label: "Bar", who: "Barista", icon: "🍹", view: "bar" },
+    { label: "Butcher counter", who: "Butcher", icon: "🥩", view: "butcher" },
+    { label: "Cashier", who: "Cashier", icon: "💵", view: "cashier" },
+    { label: "Counter order", who: "Butcher cashier", icon: "🔪", view: "counter" },
+    { label: "Goods in the store", who: "Inventory", icon: "🏬", view: "store" },
+    { label: "Finance reports", who: "Finance officer", icon: "💼", view: "finance" },
+    { label: "Staff", who: "General manager", icon: "👥", view: "staff" },
+    { label: "Holidays", who: "General manager", icon: "🌴", view: "leave" },
+    { label: "Dishes", who: "General manager", icon: "🍽", view: "dishes" },
   ];
-  const addsForMe = () => !session ? [] : ADDS.filter(a => isAdmin() || a.roles.includes(session.role));
+  const addsForMe = () => (!session || !isAdmin() ? [] : ADDS.filter(a => $(`.views button[data-view="${a.view}"]`)));
   function paintAddMenu() {
     const list = addsForMe();
     $("#addWrap").hidden = !list.length;
     $("#addMenu").hidden = true;
-    $("#addMenu").innerHTML = list.map((a, i) => `<button type="button" data-add="${i}"><span><span aria-hidden="true">${a.icon}</span> ${esc(L(a.label))}</span></button>`).join("");
+    $("#addMenu").innerHTML = list.map((a, i) => `<button type="button" data-add="${i}"><span><span aria-hidden="true">${a.icon}</span> ${esc(L(a.label))} <small class="add-who">${esc(L(a.who))}</small></span></button>`).join("");
     $$("#addMenu [data-add]").forEach(b => b.addEventListener("click", () => quickAdd(list[+b.dataset.add])));
   }
-  // Opens the screen, then its form as soon as the screen's data has arrived
   function quickAdd(a) {
     $("#addMenu").hidden = true;
     $("#addBtn").setAttribute("aria-expanded", "false");
     openView(a.view);
-    // One click as soon as the screen shows the button (each button waits for its own data)
-    let tries = 0;
-    const go = () => {
-      const b = $(a.btn);
-      if (b && !b.hidden && !b.disabled) b.click();
-      else if (++tries < 40) setTimeout(go, 150);
-    };
-    go();
+    scrollTo(0, 0);
   }
   $("#addBtn").addEventListener("click", e => {
     e.stopPropagation();
@@ -423,7 +473,9 @@
     if (p) { p.hidden = !show; p.textContent = `👀 ${L("Information only: you can look here; changes are made by the staff of this area.")}`; }
   }
   function openView(name) {
-    $$(".views button").forEach(x => x.classList.toggle("active", x.dataset.view === name));
+    const parent = parentOf(name);
+    $$(".views button").forEach(x => x.classList.toggle("active", x.dataset.view === name || x.dataset.view === parent));
+    $("#moreBtn").classList.toggle("active", moreTabs().some(b => b.dataset.view === name));
     const tab = $(`.views button[data-view="${name}"]`);
     if (tab) $("#navCurrent").textContent = label(tab);
     $$(".view").forEach(v => { v.hidden = v.dataset.view !== name; });

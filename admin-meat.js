@@ -55,7 +55,7 @@
     e.preventDefault();
     try { plan = (await A().api("saveOxYield", { kg: e.target.elements.kg.value })).plan; renderPlan(); A().toast(L("Saved.")); } catch (err) { A().toast(err.message, true); }
   });
-  addEventListener("admin:start", () => { if (role() === "owner") A().api("buyPlan").then(d => { plan = d.plan; const n = plan.days.length + plan.late.length; $("#planBadge").hidden = !n; $("#planBadge").textContent = n; }).catch(() => {}); });
+  addEventListener("admin:start", () => { if (["owner", "admin"].includes(role())) A().api("buyPlan").then(d => { plan = d.plan; const n = plan.days.length + plan.late.length; $("#planBadge").hidden = !n; $("#planBadge").textContent = n; }).catch(() => {}); });
 
   function renderMeat() {
     $("#meatMonth").textContent = monthName(meatMonth);
@@ -474,7 +474,7 @@
   addEventListener("admin:stop", () => { clearInterval(dispTimer); disp = null; ahead = false; meat = null; bulk = null; lines = []; method = "Cash"; later = false; custMode = "saved"; custId = ""; custQuery = ""; meatMonth = thisMonth(); });
   // the butcher cashier sees the number of orders waiting for payment on the tab, from the start
   addEventListener("admin:start", () => {
-    if (role() !== "meatcashier") return;
+    if (!["meatcashier", "admin"].includes(role())) return;
     A().api("listBulk").then(d => { if (!bulk) { bulk = d.bulk; } $("#bulkBadge").hidden = !d.bulk.unpaid.length; $("#bulkBadge").textContent = d.bulk.unpaid.length; }).catch(() => {});
   });
   $$(".lang-switch button").forEach(b => b.addEventListener("click", () => setTimeout(() => {
