@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /booking.html
+Disallow: /order.html
+Disallow: /demo/
+Disallow: /google-sheet/
+
+Sitemap: https://selamvillage.com/sitemap.xml
