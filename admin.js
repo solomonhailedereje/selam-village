@@ -1797,8 +1797,10 @@
     $("#formTitle").textContent = r ? `Edit ${r["Full name"]} (${r.Code})` : "New reservation";
     $("#docLabel").textContent = r ? (r.hasDoc ? "Replace the ID document (optional)" : "ID document (photo or PDF) *") : "ID document (photo or PDF) *";
     $("#formSubmit").textContent = r ? "Save changes" : "Create & confirm";
+    if (window.Countries) Countries.fill(resForm.elements.Nationality, I18N.lang()); // Ethiopia first and chosen; names in the page's language
     if (r) [...resForm.elements].forEach(el => {
       if (!el.name || el.type === "file" || r[el.name] == null) return;
+      if (el.name === "Nationality" && window.Countries) { Countries.choose(el, r[el.name]); return; }
       if (el.name === "Stay type") { el.value = pkgName(r); return; }
       if (el.tagName === "SELECT" && r[el.name] && ![...el.options].some(o => o.value === r[el.name])) el.add(new Option(r[el.name]));
       el.value = r[el.name];
