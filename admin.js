@@ -17,6 +17,7 @@
   const ERRORS = {
     NO_PASSWORD: "No admin password has been set yet. In the Apps Script open Project Settings → Script properties and add ADMIN_PASSWORD (see google-sheet/SETUP.md).",
     WRONG_PASSWORD: "Wrong user name or password.",
+    REFUSE_REASON: "Tick at least one reason, or write one.", REFUSE_NOT_PENDING: "Only a booking still waiting for approval can be refused here. Reload the page.",
     JOIN_SAME: "These tables are already one table.",
     SPLIT_EMPTY: "Choose what this guest pays.",
     CUST_NAME: "Write the customer's name.",
@@ -1522,6 +1523,39 @@
     }).join("");
     $$("#appsList .app-card").forEach(card => bindApp(card, list.find(r => r.Code === card.dataset.code)));
   }
+  // Refuse an online application: tick the reasons; the booking is cancelled and the guest is emailed why
+  let refusing = null;
+  function openRefuse(r, after) {
+    refusing = { r, after };
+    const f = $("#refuseForm");
+    f.reset();
+    $("#refuseMsg").textContent = "";
+    $("#refuseWho").textContent = `${r["Full name"]} · ${r.Code} · ${stayText(r)}`;
+    const mail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.Email || ""));
+    f.mail.checked = mail; f.mail.disabled = !mail;
+    $("#refuseMailText").textContent = mail ? `${L("Email the reasons to the guest")} (${r.Email})` : L("No email address: call the guest to tell them why.");
+    $("#refuseGo").disabled = false;
+    $("#refuseModal").showModal();
+  }
+  $("#refuseForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!refusing) return;
+    const f = e.target, reasons = [...f.querySelectorAll('[name="r"]:checked')].map(x => x.value), other = f.other.value.trim();
+    if (!reasons.length && !other) { $("#refuseMsg").textContent = L("Tick at least one reason, or write one."); return; }
+    const { r, after } = refusing;
+    $("#refuseGo").disabled = true;
+    $("#refuseMsg").textContent = L("Saving…");
+    try {
+      const d = await api("refuseRes", { code: r.Code, reasons, other, email: f.mail.checked });
+      replaceRes(d.reservation);
+      $("#refuseModal").close();
+      toast(d.emailed ? L("Booking refused. The guest was emailed the reasons.") : L("Booking refused. No email was sent: tell the guest by phone."));
+      if (after) after();
+    } catch (err) { $("#refuseMsg").textContent = err.message; $("#refuseGo").disabled = false; }
+  });
+  $$("#refuseModal [data-close]").forEach(b => b.addEventListener("click", () => $("#refuseModal").close()));
+  $("#refuseForm").addEventListener("input", () => { $("#refuseMsg").textContent = ""; });
+
   function bindApp(card, r) {
     bindTranslate(card);
     card.addEventListener("toggle", () => { if (card.open) { openApp = r.Code; $$("#appsList .app-card").forEach(c => { if (c !== card) c.open = false; }); } });
@@ -1556,12 +1590,7 @@
     });
     card.querySelector("[data-open]").addEventListener("click", () => openRes(r.Code));
     const refuse = card.querySelector("[data-refuse]");
-    if (refuse) refuse.addEventListener("click", async () => {
-      if (!confirm(L("Refuse this booking? It is cancelled and the room is freed."))) return;
-      refuse.disabled = true;
-      try { const d = await api("setResStatus", { code: r.Code, status: "Cancelled" }); replaceRes(d.reservation); toast(L("Booking refused")); }
-      catch (err) { toast(err.message, true); refuse.disabled = false; }
-    });
+    if (refuse) refuse.addEventListener("click", () => openRefuse(r));
     go.addEventListener("click", async () => {
       go.disabled = true;
       try {
@@ -1646,7 +1675,7 @@
     const r = reservations.find(x => x.Code === code);
     if (!r) { toast(`No reservation with the code ${code}`, true); return; }
     const hasQr = ["Confirmed", "Checked in", "Checked out"].includes(r.Status);
-    const info = [["Phone", r.Phone], ["Email", r.Email], ["Nationality", r.Nationality], ["ID type", r["ID type"]], ["ID number", r["ID number"]],
+    const info = [["Refusal reason", r["Refusal reason"]], ["Phone", r.Phone], ["Email", r.Email], ["Nationality", r.Nationality], ["ID type", r["ID type"]], ["ID number", r["ID number"]],
       ["Home address", r["Home address"]], ["Package", isDay(r) ? `Day package (${roomInfo ? roomInfo.settings.dayHours : ""})` : `Night package · ${nights(r)} night${nights(r) === 1 ? "" : "s"}`],
       ["Room number", r["Room number"]], [isDay(r) ? "Date" : "Check in", r["Check in"]],
       ["Check out", isDay(r) ? "" : r["Check out"]], ["Guests", r.Guests], ["Rooms", r.Rooms],
@@ -1708,6 +1737,7 @@
       .catch(err => { if ($("#roomNoPick")) $("#roomNoPick").textContent = err.message; });
     body.querySelectorAll("[data-st]").forEach(b => b.addEventListener("click", async () => {
       const status = b.dataset.st;
+      if (status === "Cancelled" && r.Status === "Pending" && isApp(r)) return openRefuse(r, () => openRes(r.Code)); // an online application: reasons for the guest
       if (status === "Cancelled" && !confirm(L("Cancel this booking?"))) return;
       if (status === "Checked in" && r["Check in"] > today && !confirm(`${L("This guest is booked from a later date. Check in today anyway?")} (${r["Check in"]})`)) return;
       const roomNo = $("#roomNo");

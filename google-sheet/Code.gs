@@ -199,10 +199,10 @@ const MENU_TAGS = ["", "signature", "chef", "spicy", "special", "share", "vegeta
 // What each role may do. The owner may do everything.
 const ROLE_ACTIONS = {
   // Reception: rooms, kitchen and website orders
-  reception: ["me", "orders", "setStatus", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "approveRes", "translate",
+  reception: ["me", "orders", "setStatus", "listRes", "saveRes", "setResStatus", "refuseRes", "sendQr", "getDoc", "freeRooms", "approveRes", "translate",
     "listFood", "setFoodStatus", "setSoldOut", "listReviews", "setReview"],
   // Rooms coordinator: free rooms, reservations, check-in / check-out (by name or QR code)
-  rooms: ["me", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "approveRes", "translate"],
+  rooms: ["me", "listRes", "saveRes", "setResStatus", "refuseRes", "sendQr", "getDoc", "freeRooms", "approveRes", "translate"],
   // Kitchen coordinator: receives the online food orders, marks dishes "finished today"
   kitchen: ["me", "listFood", "setFoodStatus", "setSoldOut", "translate"],
   // Butcher: receives the meat supply requests, with everything the customer filled in (and nothing else),
@@ -263,6 +263,7 @@ function admin_(data) {
       case "saveRes": return out_({ ok: true, reservation: saveRes_(data, who) });
       case "setResStatus": return out_(Object.assign({ ok: true }, setResStatus_(data, who)));
       case "approveRes": return out_(Object.assign({ ok: true }, approveRes_(data, who)));
+      case "refuseRes": return out_(Object.assign({ ok: true }, refuseRes_(data, who)));
       case "sendQr": return out_({ ok: true, emailed: sendQr_(data, who) });
       case "getDoc": return out_(Object.assign({ ok: true }, getDoc_(data)));
       case "getPayment": return out_({ ok: true, payment: telebirrSettings_(), food: foodSettings_(), prices: pricesShown_() });
@@ -986,7 +987,7 @@ function text_(v) {
  * ==================================================================== */
 const RES_HEADERS = ["Received", "Status", "Code", "Source", "Stay type", "Room type", "Room number", "Check in", "Check out", "Guests", "Rooms",
   "Price", "Payment", "Paid", "Payment ref", "Hold until",
-  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Document", "Language", "Created by", "History", "Offers by email"];
+  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Document", "Language", "Created by", "History", "Offers by email", "Refusal reason"];
 const RES_STATUSES = ["Awaiting payment", "Pending", "Confirmed", "Checked in", "Checked out", "Cancelled"];
 const RES_EDITABLE = ["Stay type", "Room type", "Room number", "Check in", "Check out", "Guests", "Rooms", "Price", "Payment", "Paid",
   "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Language", "Offers by email"];
@@ -1592,6 +1593,82 @@ function setResStatus_(data, who) {
   let emailed = false;
   if (status === "Confirmed") emailed = sendQr_({ code: res.Code, qr: data.qr }, who, res);
   return { reservation: res, emailed: emailed };
+}
+
+// Refusing an online application: the staff tick the reasons (and may write one), the booking is cancelled,
+// the room is freed and the guest gets an email with the reasons, in the language they booked in.
+const REFUSE_REASONS = {
+  rooms: ["No room is free for the dates you asked for.", "ለጠየቁት ቀናት ክፍት ክፍል የለም።"],
+  id: ["The ID document is missing, cannot be read, or does not match the name on the booking.", "የመታወቂያ ሰነዱ አልተላከም፣ አይነበብም፣ ወይም ከቦታ ማስያዣው ስም ጋር አይመሳሰልም።"],
+  contact: ["We could not reach you on the phone number you gave.", "በሰጡን ስልክ ቁጥር ልናገኝዎ አልቻልንም።"],
+  details: ["Some booking details are missing or not correct.", "አንዳንድ የቦታ ማስያዣ መረጃዎች የጎደሉ ወይም ትክክል ያልሆኑ ናቸው።"],
+  guests: ["There are more guests than the rooms booked allow (at most 2 per room).", "እንግዶቹ ከተያዙት ክፍሎች አቅም በላይ ናቸው (በአንድ ክፍል ቢበዛ 2)።"],
+  payment: ["The payment could not be confirmed.", "ክፍያው ሊረጋገጥ አልቻለም።"],
+};
+function refuseRes_(data, who) {
+  const keys = (Array.isArray(data.reasons) ? data.reasons : []).map(String).filter(k => REFUSE_REASONS[k]);
+  const other = String(data.other || "").trim().slice(0, 500);
+  if (!keys.length && !other) throw new Error("REFUSE_REASON");
+  let res;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = resTable_();
+    const i = findRes_(t, data.code);
+    const current = String(t.rows[i][t.headers.indexOf("Status")]);
+    if (current !== "Pending") throw new Error("REFUSE_NOT_PENDING");
+    const reason = keys.map(k => REFUSE_REASONS[k][0]).concat(other ? [other] : []).join(" | ");
+    setCells_(t, i, { Status: "Cancelled", "Hold until": "", "Refusal reason": text_(reason) });
+    appendHistory_(t, i, stamp_(who.name, "Refused: " + reason));
+    res = resObj_(t.headers, t.rows[i], i + 2);
+  } finally {
+    lock.releaseLock();
+  }
+  let emailed = false;
+  if (data.email !== false && EMAIL_RE_.test(String(res.Email || ""))) {
+    try { refuseMail_(res, keys, other); emailed = true; } catch (err) { console.error(err); }
+    if (emailed) {
+      const t = resTable_();
+      appendHistory_(t, findRes_(t, res.Code), stamp_(who.name, "Refusal emailed to " + res.Email));
+      res = resObj_(t.headers, t.rows[findRes_(t, res.Code)], findRes_(t, res.Code) + 2);
+    }
+  }
+  return { reservation: res, emailed: emailed };
+}
+const EMAIL_RE_ = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function refuseMail_(res, keys, other) {
+  const am = String(res.Language) === "Amharic";
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const reasons = keys.map(k => REFUSE_REASONS[k][am ? 1 : 0]).concat(other ? [other] : []);
+  const day = String(res["Stay type"]) === STAY_DAY;
+  const stay = day ? res["Check in"] : res["Check in"] + " → " + res["Check out"];
+  const T = am ? {
+    subject: "ሰላም ቪሌጅ፤ የክፍል ጥያቄዎ አልተቀበልንም (" + res.Code + ")",
+    hello: "ጤና ይስጥልኝ " + res["Full name"] + "፣",
+    intro: "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ይቅርታ፣ የክፍል ጥያቄዎን (" + res.Code + "፣ " + stay + ") ልንቀበለው አልቻልንም።",
+    why: "ምክንያት፤",
+    next: "ምንም ክፍያ አልተወሰደም። ችግሩን ካስተካከሉ በኋላ በድረ ገጻችን እንደገና ቦታ ማስያዝ ወይም ሊደውሉልን ይችላሉ፤ " + BUSINESS_PHONE,
+    bye: "ከሰላምታ ጋር፣\nሰላም ቪሌጅ", site: "እንደገና ቦታ ያስይዙ",
+  } : {
+    subject: "Selam Village: we could not accept your room request (" + res.Code + ")",
+    hello: "Dear " + res["Full name"] + ",",
+    intro: "Thank you for choosing Selam Village. We are sorry, but we could not accept your room request (" + res.Code + ", " + stay + ").",
+    why: "Reason:",
+    next: "Nothing has been charged. You are welcome to book again on our website once this is solved, or call us on " + BUSINESS_PHONE + ".",
+    bye: "Warm regards,\nSelam Village", site: "Book again",
+  };
+  const html = '<div style="font-family:Arial,\'Noto Sans Ethiopic\',sans-serif;max-width:560px;margin:0 auto;color:#1b1b1b">' +
+    '<div style="background:#8a0303;color:#fff;padding:20px 24px;font-size:20px;font-weight:bold">' + (am ? "ሰላም ቪሌጅ" : "Selam Village") + "</div>" +
+    '<div style="padding:24px;border:1px solid #e5e5e5;border-top:0"><p>' + esc(T.hello) + "</p><p>" + esc(T.intro) + "</p>" +
+    "<p><b>" + esc(T.why) + "</b></p><ul>" + reasons.map(r => "<li>" + esc(r) + "</li>").join("") + "</ul>" +
+    "<p>" + esc(T.next) + "</p>" +
+    '<p><a href="https://selamvillage.com/rooms.html" style="display:inline-block;background:#8a0303;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">' + esc(T.site) + "</a></p>" +
+    "<p>" + esc(T.bye).replace(/\n/g, "<br>") + "</p></div></div>";
+  MailApp.sendEmail({
+    to: res.Email, subject: T.subject, htmlBody: html, name: am ? "ሰላም ቪሌጅ" : "Selam Village",
+    body: [T.hello, "", T.intro, "", T.why].concat(reasons.map(r => "- " + r)).concat(["", T.next, "https://selamvillage.com/rooms.html", "", T.bye]).join("\n"),
+    replyTo: NOTIFY_EMAIL || Session.getEffectiveUser().getEmail(),
+  });
 }
 
 // Online applications (booked on the website): staff check the guest's details, tick every check and give

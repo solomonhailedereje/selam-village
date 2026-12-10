@@ -1008,6 +1008,28 @@
   <div class="modal-body" id="resBody"></div>
 </dialog>
 
+<!-- Refuse an online room application: the reasons are emailed to the guest -->
+<dialog class="modal small" id="refuseModal">
+  <form id="refuseForm" novalidate>
+    <div class="modal-head"><h2>Refuse booking</h2><button type="button" class="icon close" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <p class="sub" id="refuseWho"></p>
+      <fieldset class="app-checks refuse-reasons"><legend>Why? (tick at least one)</legend>
+        <label><input type="checkbox" name="r" value="rooms"> No room is free for the dates asked</label>
+        <label><input type="checkbox" name="r" value="id"> ID document missing, unreadable or not matching the name</label>
+        <label><input type="checkbox" name="r" value="contact"> Could not reach the guest on their phone</label>
+        <label><input type="checkbox" name="r" value="details"> Booking details missing or not correct</label>
+        <label><input type="checkbox" name="r" value="guests"> Too many guests for the rooms booked</label>
+        <label><input type="checkbox" name="r" value="payment"> Payment could not be confirmed</label>
+      </fieldset>
+      <label class="field"><span>Other reason (optional, sent to the guest as written)</span><textarea name="other" rows="3" maxlength="500"></textarea></label>
+      <label class="consent-line"><input type="checkbox" name="mail" checked><span id="refuseMailText">Email the reasons to the guest</span></label>
+      <p class="msg" id="refuseMsg" aria-live="polite"></p>
+    </div>
+    <div class="modal-foot"><button type="button" class="link" data-close>Back</button><button type="submit" class="btn" id="refuseGo">Refuse booking</button></div>
+  </form>
+</dialog>
+
 <!-- New / edit reservation -->
 <dialog class="modal" id="formModal">
   <form id="resForm" novalidate>
@@ -1428,7 +1450,7 @@
 <script src="i18n.js?v=202612101930"></script>
 <script src="vendor/qrcode.js?v=1.4.4"></script>
 <script src="ethcal.js?v=202612050900"></script>
-<script src="admin-am.js?v=202612101930"></script>
+<script src="admin-am.js?v=202612102000"></script>
 <script src="admin-i18n.js?v=202612101930"></script>
 <script src="admin-floor.js?v=202612100800"></script>
 <script src="admin-reviews.js?v=202612050900"></script>
@@ -1447,6 +1469,6 @@
 <script src="admin-counter.js?v=202612042100" defer></script>
 <script src="admin-meat.js?v=202612051100"></script>
 <script src="admin-reports.js?v=202612100500"></script>
-<script src="admin.js?v=202612101930"></script>
+<script src="admin.js?v=202612102010"></script>
 </body>
 </html>
