@@ -12,7 +12,7 @@
 
 // Who gets the notification emails. Leave empty to use the Google account that owns this sheet.
 // To notify several people, separate addresses with commas: "a@gmail.com,b@gmail.com"
-const NOTIFY_EMAIL = "";
+const NOTIFY_EMAIL = "info@selamvillage.com";
 
 // Send the customer an automatic "we received your request" email (true / false)
 const SEND_CONFIRMATION = true;

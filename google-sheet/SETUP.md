@@ -11,11 +11,12 @@ visits and stores the menu, and powers the admin page (`admin.html`).
 ## 2. Add the script
 1. In the sheet, open **Extensions → Apps Script**.
 2. Delete everything in the editor and paste the whole content of `google-sheet/Code.gs`.
-   Then add four more script files with **+ (Add a file) → Script**, and paste one into each:
+   Then add five more script files with **+ (Add a file) → Script**, and paste one into each:
    - name **Telebirr**: the content of `google-sheet/Telebirr.gs` (online payments)
    - name **QRCode**: the content of `google-sheet/QRCode.gs` (draws the QR codes emailed to guests)
    - name **Floor**: the content of `google-sheet/Floor.gs` (waiters, kitchen / bar / butcher screens, cashiers, bar stock)
    - name **Finance**: the content of `google-sheet/Finance.gs` (finance reports and salaries on the admin page)
+   - name **Forecast**: the content of `google-sheet/Forecast.gs` (when to order next: learns from the sales and the suppliers' delivery times)
 3. (Optional) To send the emails to a different address, put it inside the quotes on the
    `NOTIFY_EMAIL` line. Leave it empty to use the sheet owner's Gmail.
 4. Click the **Save** icon.
