@@ -140,7 +140,7 @@ function floorMenu_() {
     const lines = (it.recipe || []).filter(r => left[r.id]);
     const n = lines.length ? Math.min.apply(null, lines.map(r => Math.floor(Math.max(0, left[r.id].inStock) / r.qty))) : null;
     return {
-      id: it.id, cat: it.cat, en: it.nameEn, am: it.nameAm, price: it.price, station: it.station, byKg: it.byKg, meat: it.meat,
+      id: it.id, cat: it.cat, en: it.nameEn, am: it.nameAm, price: it.price, station: it.station, cook: it.cook, byKg: it.byKg, meat: it.meat,
       left: lines.length === 1 || it.cat === "bar" ? n : null, // kitchen dishes: shown when the stock is low (lowOn) instead
       lowOn: lines.filter(r => left[r.id].lowAt !== "" && left[r.id].inStock <= left[r.id].lowAt).map(r => left[r.id].name),
     };
@@ -258,6 +258,7 @@ function placeTable_(data, who) {
     if (qty > (it.byKg ? 30 : 99)) throw new Error("TOO_MUCH:" + (it.nameEn || it.nameAm));
     const line = { id: it.id, en: it.nameEn, am: it.nameAm, qty: qty, kg: it.byKg, price: it.price, sum: round2_(qty * it.price),
       st: it.station, meat: it.meat || "", note: clip(x.note, 80) };
+    if (it.station === "butcher" && it.cook) line.cook = true; // cut at the butcher, cooked in the kitchen
     // Offered by the owner (on the house): costs nothing on the bill; its value is kept for the owner's list of offers
     if (x.free) {
       const by = clip(x.free.by, 60), to = clip(x.free.to, 60);
@@ -273,7 +274,7 @@ function placeTable_(data, who) {
   if (!lines.length) throw new Error("EMPTY");
   if (counter && lines.some(l => l.st !== "butcher" || l.free)) throw new Error("COUNTER_BUTCHER_ONLY");
   const stations = {};
-  lines.forEach(l => { stations[l.st] = "New"; });
+  lines.forEach(l => { stations[l.st] = "New"; if (l.cook) stations.kitchen = "New"; });
   const butcher = round2_(lines.filter(l => l.st === "butcher").reduce((n, l) => n + l.sum, 0));
   const main = round2_(lines.filter(l => l.st !== "butcher").reduce((n, l) => n + l.sum, 0));
 
@@ -1710,7 +1711,7 @@ function listDishes_() {
   const stock = listStock_().filter(s => s.active);
   return {
     dishes: menu.items.map(it => ({ id: it.id, cat: it.cat, en: it.nameEn, am: it.nameAm, descEn: it.descEn, descAm: it.descAm, price: it.price,
-      hasPrice: it.price !== "", station: it.station, byKg: it.byKg, meat: it.meat, show: it.show, order: it.order, recipe: it.recipe })),
+      hasPrice: it.price !== "", station: it.cook ? COOKED_ : it.station, byKg: it.byKg, meat: it.meat, show: it.show, order: it.order, recipe: it.recipe })),
     stock: stock.map(s => ({ id: s.id, name: s.name, unit: s.unit, store: s.store, inStock: s.inStock, lowAt: s.lowAt })),
     categories: MENU_CATEGORIES, stations: STATIONS,
   };
@@ -1722,7 +1723,8 @@ function saveDish_(data, who) {
   if (!cat) throw new Error("DISH_CAT");
   const nameEn = str(data.en, 120), nameAm = str(data.am, 120);
   if (!nameEn && !nameAm) throw new Error("DISH_NAME");
-  const station = STATIONS.indexOf(data.station) >= 0 ? data.station : CAT_STATION_[cat];
+  const cook = data.station === COOKED_;
+  const station = cook ? "butcher" : STATIONS.indexOf(data.station) >= 0 ? data.station : CAT_STATION_[cat];
   const menu = readMenu_(false);
   const old = data.id ? menu.items.find(it => it.id === String(data.id)) : null;
   if (data.id && !old) throw new Error("NOT_FOUND");
@@ -1754,7 +1756,7 @@ function saveDish_(data, who) {
 
   const it = old || { id: "d" + Utilities.getUuid().replace(/-/g, "").slice(0, 8), descEn: "", descAm: "", tag: "", photo: "" };
   Object.assign(it, {
-    cat: cat, nameEn: nameEn, nameAm: nameAm, price: price, station: station, byKg: !!data.byKg,
+    cat: cat, nameEn: nameEn, nameAm: nameAm, price: price, station: station, cook: cook, byKg: !!data.byKg,
     meat: MEATS.indexOf(data.meat) >= 0 ? data.meat : "", show: data.show !== false, order: !!data.order && !data.byKg, recipe: recipe,
   });
   if (data.descEn != null) it.descEn = str(data.descEn, 1000);

@@ -1153,9 +1153,9 @@
   });
 
   // Where a dish is made, and the stock it uses (Floor.gs)
-  const STATION_NAMES = { kitchen: "Kitchen", bar: "Bar (barista)", butcher: "Butcher (raw meat, tibs)" };
+  const STATION_NAMES = { kitchen: "Kitchen", bar: "Bar (barista)", butcher: "Butcher (raw meat)", "butcher+kitchen": "Butcher, then kitchen (tibs)" };
   let stockItems = [];
-  const stationOpts = it => Object.keys(STATION_NAMES).map(k => `<option value="${k}"${k === (it.station || (it.cat === "bar" ? "bar" : "kitchen")) ? " selected" : ""}>${STATION_NAMES[k]}</option>`).join("");
+  const stationOpts = it => Object.keys(STATION_NAMES).map(k => `<option value="${k}"${k === (it.cook && it.station === "butcher" ? "butcher+kitchen" : it.station || (it.cat === "bar" ? "bar" : "kitchen")) ? " selected" : ""}>${STATION_NAMES[k]}</option>`).join("");
   const meatOpts = sel => [["", "–"], ["ox", "Ox"], ["goat", "Goat"], ["sheep", "Sheep"]].map(([k, n]) => `<option value="${k}"${k === (sel || "") ? " selected" : ""}>${n}</option>`).join("");
   const stockOpts = sel => `<option value="">${L("Nothing (not counted)")}</option>` + stockItems.filter(s => s.active || s.id === sel)
     .map(s => `<option value="${esc(s.id)}"${s.id === sel ? " selected" : ""}>${esc(s.name)}${s.unit ? ` (${esc(s.unit)})` : ""}</option>`).join("");
@@ -1209,6 +1209,7 @@
       card.querySelectorAll("[data-f]").forEach(f => f.addEventListener(f.type === "checkbox" || f.tagName === "SELECT" ? "change" : "input", () => {
         it[f.dataset.f] = f.type === "checkbox" ? f.checked : f.dataset.f === "price" ? (f.value === "" ? "" : Math.max(0, Math.round(+f.value))) : f.value;
         if (f.dataset.f === "order" && f.checked && (it.price === "" || it.price == null)) toast(L("Set a price too: dishes without a price can't be ordered."), true);
+        if (f.dataset.f === "station") it.cook = false; // "butcher+kitchen" is read from the station value itself
         if (f.dataset.f === "show") card.classList.toggle("off", !f.checked);
         if (f.dataset.f === "byKg") { card.querySelector(".kg-only").hidden = !f.checked; card.querySelector(".price-label").textContent = L(f.checked ? "Price per kg (ETB)" : "Price (ETB)"); }
         if (f.dataset.f === "stockId") card.querySelector(".stock-only").hidden = !f.value;

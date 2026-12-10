@@ -193,6 +193,7 @@ const MENU_SHEET = "Menu";
 const MENU_HEADERS = ["Category", "Name (English)", "Name (Amharic)", "Description (English)", "Description (Amharic)", "Tag", "Photo", "Show",
   "ID", "Price", "Order online", "Station", "By kg", "Meat", "Stock item", "Stock per serving", "Recipe"];
 const MENU_CATEGORIES = ["meat", "vegetarian", "vegan", "bar"];
+const COOKED_ = "butcher+kitchen"; // "Made at" for tibs: the butcher cuts, the kitchen cooks
 const MENU_TAGS = ["", "signature", "chef", "spicy", "special", "share", "vegetarian", "vegan", "ritual"];
 
 // Actions only the owner may use; everything else is open to every signed-in staff member
@@ -833,7 +834,8 @@ function readMenu_(publicOnly) {
       id: String(r[8] || "").trim(), price: r[9] === "" || r[9] == null ? "" : Number(r[9]) || 0,
       order: r[10] === true || /^(true|yes|1)$/i.test(String(r[10]).trim()),
       // where the dish is made (kitchen, bar or butcher); bar dishes go to the bar unless set otherwise
-      station: STATIONS.indexOf(String(r[11]).trim()) >= 0 ? String(r[11]).trim() : String(r[0]).trim().toLowerCase() === "bar" ? "bar" : "kitchen",
+      station: String(r[11]).trim() === COOKED_ ? "butcher" : STATIONS.indexOf(String(r[11]).trim()) >= 0 ? String(r[11]).trim() : String(r[0]).trim().toLowerCase() === "bar" ? "bar" : "kitchen",
+      cook: String(r[11]).trim() === COOKED_, // butcher dish that the kitchen then cooks (tibs): on both screens, paid at the butcher cashier
       byKg: r[12] === true || /^(true|yes|1)$/i.test(String(r[12]).trim()), // price is per kilo, ordered in 0.5 kg steps
       meat: MEATS.indexOf(String(r[13]).trim()) >= 0 ? String(r[13]).trim() : "",
       stockId: String(r[14] || "").trim(), stockQty: Number(r[15]) > 0 ? Number(r[15]) : 1,
@@ -856,7 +858,7 @@ function publicMenu_() {
   menu.items.forEach(it => {
     it.vegan = isVegan_(it);
     if (it.byKg) it.order = false; // sold by the kilo: ordered at the restaurant, not online (yet)
-    delete it.station; delete it.meat; delete it.stockId; delete it.stockQty; delete it.recipe;
+    delete it.station; delete it.cook; delete it.meat; delete it.stockId; delete it.stockQty; delete it.recipe;
   });
   if (!pricesShown_().menu) { // menu prices hidden: no prices, and so no online ordering
     menu.items.forEach(it => { it.price = ""; });
@@ -882,7 +884,7 @@ function saveMenu_(data) {
       MENU_TAGS.indexOf(it.tag) >= 0 ? it.tag : "", str(it.photo, 500), it.show !== false,
       /^[\w-]{2,20}$/.test(String(it.id || "")) ? String(it.id) : "d" + Utilities.getUuid().replace(/-/g, "").slice(0, 8),
       it.price === "" || it.price == null || isNaN(Number(it.price)) ? "" : Math.max(0, Math.round(Number(it.price))), it.order === true,
-      STATIONS.indexOf(it.station) >= 0 ? it.station : it.cat === "bar" ? "bar" : "kitchen", it.byKg === true,
+      it.station === COOKED_ || (it.station === "butcher" && it.cook === true) ? COOKED_ : STATIONS.indexOf(it.station) >= 0 ? it.station : it.cat === "bar" ? "bar" : "kitchen", it.byKg === true,
       MEATS.indexOf(it.meat) >= 0 ? it.meat : ""].concat(recipeCols_(it)));
   const covers = {};
   MENU_CATEGORIES.forEach(c => { if (data.covers && data.covers[c]) covers[c] = String(data.covers[c]).slice(0, 500); });

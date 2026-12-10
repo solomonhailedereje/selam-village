@@ -19,6 +19,10 @@ window.SELAM_ADMIN_AM = {
   "later": "በኋላ",
   "Income and expenses, last 6 months": "ገቢና ወጪ፣ ያለፉት 6 ወራት",
   // Roles panel and Customize
+  "Butcher (raw meat)": "ሥጋ ቤት (ጥሬ ሥጋ)",
+  "Butcher, then kitchen (tibs)": "ሥጋ ቤት፣ ከዚያም ወጥ ቤት (ጥብስ)",
+  "Cut, sent to the kitchen": "ተቆርጦ ወደ ወጥ ቤት ተልኳል",
+  "New butcher order from a table: it is on your bill list.": "ከጠረጴዛ አዲስ የሥጋ ቤት ትዕዛዝ መጥቷል፤ በሂሳብ ዝርዝርዎ ውስጥ አለ።",
   "Why? (tick at least one)": "ለምን? (ቢያንስ አንዱን ይምረጡ)",
   "No room is free for the dates asked": "ለተጠየቁት ቀናት ክፍት ክፍል የለም",
   "ID document missing, unreadable or not matching the name": "መታወቂያ የለም፣ አይነበብም ወይም ከስሙ ጋር አይመሳሰልም",

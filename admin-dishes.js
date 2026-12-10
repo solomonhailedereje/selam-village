@@ -9,7 +9,7 @@
   const role = () => (A().session() || {}).role;
   const fmt = n => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 3 });
   const CATS = { meat: "Meat", vegetarian: "Vegetarian", vegan: "Vegan (Fasting)", bar: "Bar & Coffee" };
-  const STATIONS = { kitchen: "Kitchen", bar: "Bar", butcher: "Butcher counter" };
+  const STATIONS = { kitchen: "Kitchen", bar: "Bar", butcher: "Butcher counter", "butcher+kitchen": "Butcher, then kitchen (tibs)" };
   const CAT_STATION = { bar: "bar", meat: "kitchen", vegetarian: "kitchen", vegan: "kitchen" };
   let data = null, view = "", filter = "all", editing = null, lines = [];
   const uses = () => ["manager", "admin"].includes(role());

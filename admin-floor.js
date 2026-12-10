@@ -110,7 +110,10 @@
 
   // Sound: a station hears new orders for it; a waiter hears when their dishes are ready
   // "Traditional hall 1 · 5: Kitchen ready – 2 × Doro wat, Shiro"
-  const readyText = (t, st) => `${tableName(t.Table)}: ${L(STATION_NAMES[st])} · ${L("Ready")} – ${t.items.filter(l => l.st === st).map(l => `${qtyText(l)} ${dish(l)}`).join(", ")}`;
+  // Tibs (cook): cut at the butcher, cooked and made ready by the kitchen. On both screens; paid at the butcher cashier.
+  const atStation = (l, st) => l.st === st || (st === "kitchen" && !!l.cook);
+  const readyAt = (l, st) => (st === "butcher" ? l.st === st && !l.cook : atStation(l, st)); // what the waiter picks up there
+  const readyText = (t, st) => `${tableName(t.Table)}: ${L(STATION_NAMES[st])} · ${L("Ready")} – ${t.items.filter(l => readyAt(l, st)).map(l => `${qtyText(l)} ${dish(l)}`).join(", ")}`;
   const readySince = {}; // ticket+station → when this screen first saw it Ready (for reminders)
   const iServed = new Set(); // ticket+station this waiter marked Served on this screen
   // Taken to the table by somebody else (the station pressed the button): the waiter's alert goes, with a quiet note
@@ -142,10 +145,10 @@
   function ring() {
     if (role() === "waiter") takenByOthers();
     const keys = [], fresh = [];
-    const st = myStation();
+    const st = myStation() || (role() === "meatcashier" ? "butcher" : "");
     tickets.forEach(t => {
       if (t.Status === "Cancelled") return;
-      if (st && t.stations[st] === "New") keys.push(t.Code);
+      if (st && t.stations[st] === "New" && !(role() === "meatcashier" && t["Placed by"] === me())) keys.push(t.Code);
       if (role() === "waiter" && t.Waiter === me()) Object.keys(t.stations).forEach(s => {
         if (t.stations[s] !== "Ready") return;
         keys.push(t.Code + s);
@@ -161,7 +164,7 @@
     }
     if (seen && st && keys.some(k => !seen.has(k))) {
       A().beep();
-      A().toast(L("New order from a table!"));
+      A().toast(L(role() === "meatcashier" ? "New butcher order from a table: it is on your bill list." : "New order from a table!"));
     }
     if (fresh.length) alertWaiter(fresh, false);
     // Not picked up after 3 minutes: remind (up to 3 times)
@@ -220,7 +223,7 @@
     el.innerHTML = `<h3>🔔 ${L("Ready to serve")} <span class="n">${list.length}</span></h3>` + list.map(({ t, st }) => `
       <div class="ready-item" data-code="${esc(t.Code)}">
         <div><b translate="no">${esc(tableName(t.Table))}</b> <span class="pill fst-ready">${L(STATION_NAMES[st])}</span>
-          <span class="small" translate="no">${esc(t.items.filter(l => l.st === st).map(l => `${qtyText(l)} ${dish(l)}`).join(", "))}</span>
+          <span class="small" translate="no">${esc(t.items.filter(l => readyAt(l, st)).map(l => `${qtyText(l)} ${dish(l)}`).join(", "))}</span>
           ${seesAll() ? `<span class="sub small" translate="no"> · ${esc(t.Waiter)}</span>` : ""}</div>
         ${role() === "waiter" || isAdmin() ? `<button type="button" class="btn btn-small" data-serve="${st}">${L("Served")} ✓</button>` : ""}
       </div>`).join("");
@@ -350,12 +353,15 @@
 
   function stationCard(t, station, canAct) {
     const st = t.stations[station];
-    const lines = t.items.filter(l => l.st === station);
-    const act = !canAct ? "" : st === "New" ? `<button type="button" class="btn" data-st="Ready">${L("Ready")}</button>`
+    const lines = t.items.filter(l => atStation(l, station));
+    // butcher: only tibs on this order: cut and hand to the kitchen (the kitchen makes them ready for the waiter)
+    const toKitchen = station === "butcher" && lines.every(l => l.cook);
+    const act = !canAct ? "" : st === "New" && toKitchen ? `<button type="button" class="btn" data-st="Served">${L("Cut, sent to the kitchen")} ✓</button>`
+      : st === "New" ? `<button type="button" class="btn" data-st="Ready">${L("Ready")}</button>`
       : `<button type="button" class="btn btn-ghost" data-st="Served" title="${esc(L("Press when the dishes have left the kitchen, also when another waiter took them to the table: the waiter's alert goes away."))}">${L("Taken to the table")} ✓</button>`;
     return `<article class="kcard k-${st === "New" ? "new" : "ready"}" data-code="${esc(t.Code)}">
       <header><span class="ktable" translate="no"><span class="tno"><small>${L("Table")}</small>${esc(tableParts(t.Table).no)}</span><span class="troom">${esc(tableParts(t.Table).room)}</span></span><time>${ago(t)}</time></header>
-      <ul class="kitems">${lines.map(l => `<li><b>${esc(qtyText(l))}</b> <span translate="no">${esc(dish(l))}</span>${l.note ? ` <em class="lnote" translate="no">${esc(l.note)}</em>` : ""}${l.free ? ` <span class="offer-tag">🎁</span>` : ""}</li>`).join("")}</ul>
+      <ul class="kitems">${lines.map(l => `<li><b>${esc(qtyText(l))}</b> <span translate="no">${esc(dish(l))}</span>${l.note ? ` <em class="lnote" translate="no">${esc(l.note)}</em>` : ""}${l.free ? ` <span class="offer-tag">🎁</span>` : ""}${l.cook ? ` <span class="pill">${station === "butcher" ? "→ " + L("Kitchen") : "🔪 " + L("Butcher counter")}</span>` : ""}</li>`).join("")}</ul>
       ${t.Notes ? `<p class="knotes">📝 <span translate="no">${esc(t.Notes)}</span></p>` : ""}
       <p class="kwho">${t.Table === "Counter" ? `🔪 ${L(t.Status === "Paid" ? "Take away" : "No table yet")} · ${esc(t.Status === "Paid" ? t["Placed by"] : t.Waiter)}` : `${L("Waiter")}: <span translate="no">${esc(t.Waiter)}</span>${t["Placed by"] ? ` · 🔪 ${L("counter")}` : ""}`}</p>
       <div class="kact">${act}</div>
