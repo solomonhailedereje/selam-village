@@ -677,6 +677,17 @@
     el.querySelectorAll("[data-move]").forEach(b => b.addEventListener("click", () => openMove(b.closest("[data-code]").dataset.code)));
     el.querySelectorAll("[data-cancel]").forEach(b => b.addEventListener("click", async () => {
       const code = b.closest("[data-code]").dataset.code;
+      // the latest state first: once the kitchen or the bar pressed Ready, the waiter can no longer cancel
+      b.disabled = true;
+      await load();
+      const fresh = tickets.find(x => x.Code === code);
+      if (!isAdmin() && (!fresh || !canCancel(fresh))) {
+        A().toast(L(fresh && Object.values(fresh.stations).some(s => s !== "New")
+          ? "The kitchen or the bar already pressed Ready: this order can no longer be cancelled. Ask the admin."
+          : "This order can no longer be cancelled. Ask the admin."), true);
+        renderOpenTables(); return;
+      }
+      b.disabled = false;
       const reason = prompt(L("Cancel this order? Write why (for example: wrong table, customer left):"), "");
       if (reason === null) return;
       b.disabled = true;

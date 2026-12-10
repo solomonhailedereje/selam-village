@@ -888,7 +888,9 @@ details.help[open] summary { margin-bottom: 6px; }
 @media (max-width: 800px) {
   .pos-sticky:not([hidden]) { position: fixed; left: 10px; right: 10px; bottom: 74px; z-index: 39; display: flex; align-items: center; gap: 10px;
     padding: 14px 16px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 1rem; box-shadow: 0 8px 24px rgba(0,0,0,.25); cursor: pointer; }
-  body:not(.tabbar) .pos-sticky:not([hidden]) { bottom: 14px; }
+  body:not(.tabbar):not(.dock) .pos-sticky:not([hidden]) { bottom: 14px; }
+  body.dock .pos-sticky:not([hidden]) { bottom: 84px; }
+  body.dock main { padding-bottom: 160px; }
   .pos-sticky .ps-n { background: rgba(255,255,255,.2); border-radius: 12px; padding: 2px 9px; font-size: .85rem; }
   .pos-sticky .ps-go { margin-left: auto; font-weight: 600; }
   /* basket rows: quantity | dish | gift | price on one line */
@@ -1402,3 +1404,47 @@ body.admin-home .views button { order: 2; } body.admin-home .views [data-view="r
 /* Install as an app (login screen) */
 .install-box { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #eee; padding-top: 12px; text-align: center; }
 @media (display-mode: standalone) { .install-box { display: none !important; } }
+
+/* Combined role: the switch between its parts (e.g. Bar | Finance) */
+.part-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 20px; background: var(--accent-tint); border-bottom: 1px solid #ead0d0; }
+.part-bar button { border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; min-height: 36px; }
+.part-bar button.on { background: var(--accent); color: #fff; }
+.role-also { border: 1px solid #e5e5e5; border-radius: 8px; padding: 10px 12px; }
+.role-also legend { font-size: .85rem; font-weight: 600; padding: 0 4px; }
+.also-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; margin-top: 6px; }
+
+/* When to order next (Goods in the store) */
+.refill { border-left: 4px solid var(--accent); }
+.rf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 6px; }
+.rf-head h3 { margin: 0; }
+.rf-lead { margin: 6px 0 10px; }
+.rf-lead.ok { color: #1f7a3a; font-weight: 600; }
+.rf-table td { vertical-align: top; }
+.rf-table td:first-child input { width: 18px; height: 18px; }
+.pill.rf-late { background: #fde2e2; color: #8a0303; border-color: #f0b4b4; white-space: normal; }
+.pill.rf-now { background: #8a0303; color: #fff; border-color: #8a0303; }
+.pill.rf-soon { background: #fff4d6; color: #7a5200; border-color: #f0d68a; }
+.rf-acts { display: flex; justify-content: flex-end; margin-top: 10px; }
+.rf-more, .rf-how { margin-top: 10px; }
+.rf-more summary, .rf-how summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 640px) {
+  .rf-table thead { display: none; }
+  .rf-table, .rf-table tbody, .rf-table tr, .rf-table td { display: block; width: 100%; }
+  .rf-table tr { position: relative; border-bottom: 1px solid #eee; padding: 10px 0 10px 30px; }
+  .rf-table td { border: 0; padding: 2px 0; text-align: left; }
+  .rf-table td[data-l] { display: flex; justify-content: space-between; gap: 10px; }
+  .rf-table td[data-l]::before { content: attr(data-l); color: #666; font-size: .85rem; }
+  .rf-table td:first-child:not(.rf-name) { position: absolute; left: 0; top: 10px; width: auto; }
+}
+.rf-table .rf-v { text-align: right; }
+@media (min-width: 641px) { .rf-table .rf-v { display: inline; text-align: inherit; } }
+@media (max-width: 640px) { #stockList .stock-table .acts { white-space: normal; } #stockList .stock-table .acts .btn { display: block; width: 100%; margin: 0 0 6px; } }
+body.admin-home .views [data-view="counts"] { order: 1; }
+/* Count differences */
+.cnt-miss { color: #8a0303; font-weight: 700; }
+.cnt-extra { color: #1f6f8b; font-weight: 700; }
+/* Receiving from the store: each line says if it matches */
+.rcv-diff { display: inline-block; margin-top: 3px; font-weight: 600; }
+.rcv-diff.ok { color: #1f7a3a; } .rcv-diff.less { color: #8a0303; } .rcv-diff.more { color: #1f6f8b; }
+.arrive-box { border-left: 4px solid #1f6f8b; background: #eef7fa; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.arrive-box p { margin: 0; }

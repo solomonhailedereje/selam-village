@@ -6,7 +6,9 @@
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const A = () => window.SelamAdmin;
   const L = s => A().L(s), esc = s => A().esc(s);
-  const role = () => (A().session() || {}).role;
+  // the role on screen: the admin looking at another role's screen sees exactly what that role sees
+  const role = () => (A().asRole ? A().asRole() : (A().session() || {}).role);
+  const viewing = () => !!(A().viewing && A().viewing());
   const fmt = n => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
   const REPORTERS = ["waiter", "barista", "kitchen", "butcher", "admin"];
   const SEES_ALL = ["manager", "admin"]; // the owner sees breakages in Reports → Stock
@@ -45,7 +47,8 @@
     const sel = form.elements.what, keep = sel.value;
     const groups = {};
     const nm = it => (A().lang() === "am" && it.am ? it.am : it.name);
-    data.items.forEach(it => (groups[it.store] = groups[it.store] || []).push(it));
+    const st = { barista: "bar", kitchen: "kitchen", butcher: "butcher" }[role()];
+    data.items.filter(it => !viewing() || !st || it.store === st).forEach(it => (groups[it.store] = groups[it.store] || []).push(it));
     sel.innerHTML = `<option value="">${esc(L("Choose…"))}</option>` + Object.keys(groups).map(st => `<optgroup label="${esc(L(STORE_NAMES[st] || st))}">` +
       groups[st].sort((a, b) => nm(a).localeCompare(nm(b))).map(it => `<option value="${esc(it.id)}" translate="no">${esc(nm(it))}${it.unit ? ` (${esc(it.unit)})` : ""}</option>`).join("") + `</optgroup>`).join("") +
       `<option value="other">${esc(L("Something else (glass, plate, cup…)"))}</option>`;
@@ -87,7 +90,8 @@
     $("#breakIntro").textContent = L(seesAll()
       ? "What the bar, the kitchen, the waiters and the butcher reported as broken, spilled or spoiled. Stock items were taken off the stock when they were reported."
       : "Broke, spilled or spoiled something? Report it here: it is taken off the stock and the manager and the owner see it.");
-    const list = data.breaks;
+    // viewing as a role: only what people of that role reported, without the value (as they see it)
+    const list = viewing() && !seesAll() ? data.breaks.filter(b => b.role === role()).map(b => Object.assign({}, b, { value: undefined })) : data.breaks;
     const money = list.some(b => b.value !== undefined && b.value !== null) || (role() !== "manager" && seesAll());
     const tiles = [["Reports", list.length]];
     if (money) tiles.push(["Value (ETB)", fmt(list.reduce((n, b) => n + (b.value || 0), 0))]);
@@ -115,6 +119,8 @@
     $$("#breakRange button").forEach(x => x.classList.toggle("active", x === b));
     load();
   }));
+  // the admin switching to another role's screen: the badge counts as that role would see it
+  addEventListener("admin:view", () => { if (data) news(); });
   // "💥 Breakage" buttons on the work screens open this view
 
   addEventListener("admin:start", () => {

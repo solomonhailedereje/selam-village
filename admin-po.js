@@ -159,6 +159,15 @@
   $("#poLow").addEventListener("click", () => { fillLowLines(); renderLines(); });
   $("#poBtn").addEventListener("click", () => openPO(false));
   // "Order what is low" on the goods tab
+  // "Order these" from the refill forecast (admin-refill.js): the order opens with those items and the suggested amounts
+  addEventListener("store:orderlines", async e => {
+    A().openView("suporders");
+    if (!po) await load();
+    openPO(false);
+    lines = (e.detail || []).filter(l => stock.some(x => x.id === l.id)).map(l => ({ id: l.id, qty: String(l.qty) }));
+    if (!lines.length) lines.push({ id: "", qty: "" });
+    renderLines();
+  });
   addEventListener("store:orderlow", async () => {
     A().openView("suporders");
     if (!po) await load();

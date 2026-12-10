@@ -74,6 +74,8 @@ function floorAction_(data, who) {
     case "supplyRequest": supplyRequest_(data, who); return listStore_(who);
     case "receiveRequest": receiveRequest_(data, who); return listStore_(who);
     case "cancelRequest": cancelRequest_(data, who); return listStore_(who);
+    case "refillForecast": return refillForecast_(); // Forecast.gs: when to order next
+    case "countAlerts": return countAlerts_(data.days, who);
     case "insights": return { insights: insights_(data.days, who) };
     case "report": return { report: report_(data.days, who) };
     case "profit": return { profit: profit_(data.month) };
@@ -564,6 +566,7 @@ function stockIn_(data, who) {
 
 // Counted on the shelf: the count becomes the stock, and the difference is written down (shown to the owner)
 function stockCount_(data, who) {
+  let found = null;
   const counted = Number(data.counted);
   if (data.counted === "" || isNaN(counted) || counted < 0) throw new Error("Please enter the number counted.");
   const lock = LockService.getScriptLock();
@@ -576,11 +579,78 @@ function stockCount_(data, who) {
     if (place === "warehouse" && ["admin", "inventory"].indexOf(who.role) < 0) throw new Error("NOT_ALLOWED");
     if (place === "shelf" && ROLE_DEPT[who.role] && ROLE_DEPT[who.role] !== s.store) throw new Error("NOT_ALLOWED");
     if (place === "shelf" && who.role === "inventory") throw new Error("NOT_ALLOWED");
-    const diff = Math.round((counted - (place === "warehouse" ? s.warehouse : s.inStock)) * 1000) / 1000;
+    const system = place === "warehouse" ? s.warehouse : s.inStock;
+    const diff = Math.round((counted - system) * 1000) / 1000;
     moveStock_([{ id: s.id, qty: diff }], +1, "Count", "", who.name, true, place);
+    // a count that does not match the system: written down, and the admin, the general manager and finance are told
+    if (diff) {
+      found = { ID: "C" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase(), Time: new Date(), By: who.name, Role: who.role,
+        Place: place === "warehouse" ? "store" : s.store, "Item ID": s.id, Item: text_(s.name), Unit: text_(s.unit), System: system, Counted: counted,
+        Difference: diff, Value: s.buyPrice === "" ? "" : round2_(diff * s.buyPrice) };
+      found.Kind = "Count";
+      countRow_(found);
+    }
   } finally {
     lock.releaseLock();
   }
+  if (found) countMail_(found);
+}
+
+/* ---------- Count differences: when a count is below or above what the system expected ---------- */
+const COUNT_SHEET = "Count differences";
+const COUNT_HEADERS = ["ID", "Time", "By", "Role", "Place", "Item ID", "Item", "Unit", "System", "Counted", "Difference", "Value", "Kind"];
+const COUNT_SEES = ["admin", "owner", "manager", "finance"];
+
+function countRow_(v) {
+  const sh = sheet_(COUNT_SHEET, COUNT_HEADERS);
+  ensureCols_(sh, COUNT_HEADERS);
+  sh.appendRow(COUNT_HEADERS.map(h => (v[h] === undefined ? "" : v[h])));
+}
+// an email to the admin (NOTIFY_EMAIL), the general manager and finance (the general manager without the money)
+function countMail_(c) {
+  try {
+    const where = c.Place === "store" ? "the store" : "the " + c.Place;
+    const what = (c.Difference < 0 ? "MISSING " : "EXTRA ") + Math.abs(c.Difference) + (c.Unit ? " " + c.Unit : "") + " of " + c.Item;
+    const line = c.Kind === "Delivery" ? c.By + " (" + c.Place + ") confirmed that " + c.Counted + (c.Unit ? " " + c.Unit : "") + " of " + c.Item + " arrived from the store; the store sent " + c.System + "."
+      : c.By + " counted " + c.Counted + (c.Unit ? " " + c.Unit : "") + " of " + c.Item + " in " + where + "; the system expected " + c.System + ".";
+    const money = c.Value === "" ? "" : "\nValue at the buying price: " + (c.Value > 0 ? "+" : "") + c.Value + " ETB";
+    const subject = (c.Kind === "Delivery" ? "Delivery from the store: " : "Stock count: ") + what;
+    const tail = "\n\nOpen " + adminUrl_() + " → Count differences.";
+    const to = [NOTIFY_EMAIL || Session.getEffectiveUser().getEmail()];
+    const managers = [];
+    staffList_().forEach(x => {
+      if (!x.email || x.active === false || x.archived || x.pending) return;
+      const roles = rolesOf_(x);
+      if (roles.indexOf("finance") >= 0 || roles.indexOf("owner") >= 0) to.push(x.email);
+      else if (roles.indexOf("manager") >= 0) managers.push(x.email);
+    });
+    const uniq = a => a.filter((e, i) => e && a.indexOf(e) === i);
+    const withMoney = uniq(to);
+    if (withMoney.length) MailApp.sendEmail({ to: withMoney.join(","), name: "Selam Village Families", subject: subject, body: line + money + tail });
+    const noMoney = uniq(managers).filter(e => withMoney.indexOf(e) < 0);
+    if (noMoney.length) MailApp.sendEmail({ to: noMoney.join(","), name: "Selam Village Families", subject: subject, body: line + tail });
+  } catch (err) {}
+}
+
+function countAlerts_(daysWanted, who) {
+  const days = Math.min(400, Math.max(1, Number(daysWanted) || 30));
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(COUNT_SHEET);
+  const out = [];
+  if (sh && sh.getLastRow() >= 2) {
+    const t = readTable_(COUNT_SHEET), h = t.headers, tz = Session.getScriptTimeZone();
+    const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - (days - 1));
+    const money = who.role !== "manager";
+    for (let i = t.rows.length - 1; i >= 0 && out.length < 1000; i--) {
+      const r = t.rows[i], g = n => r[h.indexOf(n)], str = n => String(g(n) == null ? "" : g(n)).replace(/^'/, "");
+      const time = g("Time");
+      if (time instanceof Date && time < since) break;
+      const o = { id: str("ID"), time: time instanceof Date ? Utilities.formatDate(time, tz, "yyyy-MM-dd HH:mm") : str("Time"), by: str("By"), role: str("Role"),
+        kind: str("Kind") || "Count", place: str("Place"), item: str("Item"), unit: str("Unit"), system: Number(g("System")) || 0, counted: Number(g("Counted")) || 0, diff: Number(g("Difference")) || 0 };
+      if (money) o.value = g("Value") === "" ? null : Number(g("Value")) || 0;
+      out.push(o);
+    }
+  }
+  return { counts: out, days: days };
 }
 
 // Stock used by order lines (menu items linked to a stock item)
@@ -1410,6 +1480,7 @@ function supplyRequest_(data, who) {
 
 // Bar / kitchen: counts what really arrived. lines: [{ id, qty }]
 function receiveRequest_(data, who) {
+  const mails = [];
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -1425,9 +1496,20 @@ function receiveRequest_(data, who) {
     const diff = r.lines.filter(l => Math.abs(l.got - l.given) > 1e-9).map(l => l.name + ": given " + l.given + ", arrived " + l.got);
     setCells_(t, i, { Status: "Received", Lines: JSON.stringify(r.lines), "Received by": who.name, "Received at": new Date(), Difference: diff.join("; ") });
     appendHistory_(t, i, stamp_(who.name, "Received" + (diff.length ? " (difference: " + diff.join("; ") + ")" : "")));
+    // less or more than the store sent: in Count differences, and the admin, the manager and finance are told
+    const stock = {};
+    listStock_().forEach(x => { stock[x.id] = x; });
+    r.lines.filter(l => Math.abs(l.got - l.given) > 1e-9).forEach(l => {
+      const s = stock[l.id], d = Math.round((l.got - l.given) * 1000) / 1000;
+      const v = { ID: "C" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase(), Time: new Date(), By: who.name, Role: who.role, Place: r.dept,
+        "Item ID": l.id || "", Item: text_(l.name), Unit: text_(l.unit || ""), System: l.given, Counted: l.got, Difference: d,
+        Value: s && s.buyPrice !== "" ? round2_(d * s.buyPrice) : "", Kind: "Delivery" };
+      countRow_(v); mails.push(v);
+    });
   } finally {
     lock.releaseLock();
   }
+  mails.forEach(countMail_);
 }
 
 // The requester takes it back, or the inventory person refuses it (with a reason), before anything is handed over

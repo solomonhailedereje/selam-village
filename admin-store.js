@@ -6,7 +6,9 @@
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const A = () => window.SelamAdmin;
   const L = s => A().L(s), esc = s => A().esc(s);
-  const role = () => (A().session() || {}).role;
+  // the role on screen: the admin looking at another role's screen sees exactly what that role sees
+  const role = () => (A().asRole ? A().asRole() : (A().session() || {}).role);
+  const viewing = () => !!(A().viewing && A().viewing());
   const MY_DEPT = { barista: "bar", kitchen: "kitchen" };
   const DEPTS = { bar: "Bar", kitchen: "Kitchen" };
   const REASONS = { Sale: "Sale", Delivery: "Delivery received", Count: "Count", Cancelled: "Cancelled", "To bar": "Sent to the bar",
@@ -107,12 +109,26 @@
   const canCountShelf = () => isAdmin() || !!myDept();
   const canRequest = () => isAdmin() || !!myDept();
 
+  // the tab is "Inventory" for the bar and the kitchen (their own shelf), "Stock" for the others
+  function stockTab() {
+    const tab = $('.views [data-view="stock"]');
+    if (tab && tab.firstChild && tab.firstChild.nodeType === 3) tab.firstChild.textContent = (myDept() ? L("Inventory") : L("Stock")) + " ";
+  }
   function renderStock() {
     if (!data) return;
     const d = myDept() || dept;
     $("#stockDept").hidden = !!myDept();
-    $("#stockTitle").textContent = myDept() ? `${L("Stock")} · ${L(DEPTS[d])}` : L("Stock");
+    // the bar and the kitchen: "Inventory", their own shelf, and orders to the inventory person
+    $("#stockTitle").textContent = myDept() ? `${L("Inventory")} · ${L(DEPTS[d])}` : L("Stock");
     $("#reqBtn").hidden = !canRequest();
+    $("#reqBtn").textContent = myDept() ? `📦 ${L("Order from the inventory")}` : L("+ Request from the store");
+    stockTab();
+    const coming = myDept() ? data.requests.filter(r => r.dept === d && r.status === "Supplied") : [];
+    $("#stockArrive").hidden = !coming.length;
+    $("#stockArrive").innerHTML = coming.length ? `<p><b>📦 ${coming.length} ${L(coming.length === 1 ? "delivery is on the way" : "deliveries are on the way")}</b> · ${L("Count what arrived and confirm it.")}</p>
+      <button type="button" class="btn" id="arriveBtn">${L("Confirm what arrived")}</button>` : "";
+    if (coming.length) $("#arriveBtn").addEventListener("click", () => openLines(coming[0], "dept"));
+    $("#myReqTitle").textContent = L(myDept() ? "My orders to the inventory" : "Requests to the store");
     const items = data.stock.filter(s => s.store === d && (s.active || isAdmin()));
     const missing = items.filter(s => s.active && s.inStock <= 0), low = items.filter(s => lowShelf(s) && s.inStock > 0);
     $("#stockMissing").hidden = !(missing.length || low.length);
@@ -130,10 +146,12 @@
         <td class="num">${s.lowAt === "" ? "–" : fmt(s.lowAt)}</td>
         <td class="num">${fmt(s.warehouse)}</td>
         ${money ? `<td class="num">${s.buyPrice === "" ? "–" : fmt(round(Math.max(0, s.inStock) * s.buyPrice))}</td>` : ""}
-        <td class="acts">${canCountShelf() ? `<button type="button" class="btn btn-ghost btn-small" data-count="shelf">${L("Count")}</button>` : ""}</td>
+        <td class="acts">${canRequest() && s.active ? `<button type="button" class="btn btn-small${s.inStock <= 0 || lowShelf(s) ? "" : " btn-ghost"}" data-ask="${esc(s.id)}">${L("Order")}</button> ` : ""}${canCountShelf() ? `<button type="button" class="btn btn-ghost btn-small" data-count="shelf">${L("Count")}</button>` : ""}</td>
       </tr>`).join("") + `</tbody></table>`
       : `<p class="none">${L(isStore() ? "No stock items yet. Add them in Store → New stock item." : "No stock items yet. The inventory person or the admin adds them.")}</p>`;
     bindCounts("#stockList");
+    // one press on a row: the order to the inventory person opens with that item and a suggested amount
+    $$("#stockList [data-ask]").forEach(b => b.addEventListener("click", () => { const it = data.stock.find(x => x.id === b.dataset.ask); openRequest([{ id: it.id, qty: suggest(it) }]); }));
     renderRequests($("#myRequests"), data.requests.filter(r => r.dept === d), "dept");
   }
   // Bring the shelf up to twice the warning level
@@ -318,7 +336,7 @@
     try {
       data = await A().api("requestStock", { lines, note: reqForm.elements.note.value.trim(), dept: myDept() || dept });
       $("#reqModal").close();
-      A().toast(L("Request sent to the store."));
+      A().toast(L(myDept() ? "Order sent to the inventory person." : "Request sent to the store."));
       badges(); render();
     } catch (err) { $("#reqMsg").textContent = err.message; }
   });
@@ -338,18 +356,30 @@
       const base = supply ? l.asked : l.given;
       const def = supply ? (s ? Math.min(l.asked, Math.max(0, s.warehouse)) : l.asked) : l.given; // a hand-written item: what was asked
       return `<tr data-id="${esc(l.id)}" data-name="${esc(l.name)}"><td translate="no">${esc(l.name)}${l.unit ? ` <span class="sub">${esc(l.unit)}</span>` : ""}${supply && s ? `<br><span class="sub">${L("In the store")}: ${fmt(s.warehouse)}</span>` : ""}</td>
-        <td class="num">${fmt(base)}</td><td class="num"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(def)}" class="qty-in"></td></tr>`;
+        <td class="num">${fmt(base)}</td><td class="num"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(def)}" class="qty-in" data-base="${esc(base)}">${supply ? "" : `<br><span class="rcv-diff small" data-diff></span>`}</td></tr>`;
     }).join("");
+    // receiving: each line says at once whether it matches what was sent, or how much less / more arrived
+    const mark = () => $$("#linesRows tr").forEach(tr => {
+      const inp = tr.querySelector("input"), out = tr.querySelector("[data-diff]");
+      if (!out) return;
+      const d = Math.round(((+String(inp.value).replace(",", ".") || 0) - (+inp.dataset.base || 0)) * 1000) / 1000;
+      out.textContent = d === 0 ? `✓ ${L("as sent")}` : d < 0 ? `${fmt(-d)} ${L("less than sent")}` : `${fmt(d)} ${L("more than sent")}`;
+      out.className = "rcv-diff small " + (d === 0 ? "ok" : d < 0 ? "less" : "more");
+    });
+    if (!supply) { $$("#linesRows input").forEach(i => i.addEventListener("input", mark)); mark(); }
     $("#linesMsg").textContent = "";
     $("#linesModal").showModal();
   }
   $("#linesForm").addEventListener("submit", async e => {
     e.preventDefault();
-    const lines = $$("#linesRows tr").map(tr => ({ id: tr.dataset.id, name: tr.dataset.name, qty: +String(tr.querySelector("input").value).replace(",", ".") || 0 }));
+    const lines = $$("#linesRows tr").map(tr => ({ id: tr.dataset.id, name: tr.dataset.name, qty: +String(tr.querySelector("input").value).replace(",", ".") || 0, base: +tr.querySelector("input").dataset.base || 0 }));
+    // a different amount: said once more before it is saved (the admin, the manager and finance are told)
+    const off = linesMode === "supply" ? [] : lines.filter(l => Math.abs(l.qty - l.base) > 1e-9);
+    if (off.length && !confirm(`${L("Not what was sent:")}\n${off.map(l => `${l.name}: ${L("sent")} ${fmt(l.base)}, ${L("arrived")} ${fmt(l.qty)}`).join("\n")}\n\n${L("Save it like this? The manager is told about the difference.")}`)) return;
     try {
       data = await A().api(linesMode === "supply" ? "supplyRequest" : "receiveRequest", { id: linesReq.id, lines });
       $("#linesModal").close();
-      A().toast(L(linesMode === "supply" ? "Supplied. They confirm when it arrives." : "Thank you. The shelf is updated."));
+      A().toast(L(linesMode === "supply" ? "Supplied. They confirm when it arrives." : off.length ? "Saved with the difference. The manager is told." : "Thank you. The shelf is updated."));
       badges(); render();
     } catch (err) { $("#linesMsg").textContent = err.message; }
   });
@@ -384,6 +414,7 @@
 
   /* ---------- Events from admin.js ---------- */
   addEventListener("admin:start", () => {
+    stockTab();
     data = null; seen = null; view = "";
     clearInterval(timer);
     if (!usesStock()) return;
@@ -396,6 +427,7 @@
     }, 30000);
   });
   addEventListener("admin:view", e => {
+    stockTab();
     view = e.detail;
     if (view === "stock" || STORE_VIEWS.includes(view)) { render(); load(); }
   });

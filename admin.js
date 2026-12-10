@@ -41,7 +41,7 @@
     DOC_TOO_LARGE: "The ID document is too large. Use a photo, or a PDF under 5 MB.",
     TABLE_REQUIRED: "Enter the table number first.",
     EMPTY: "Nothing to send: add at least one dish.",
-    WAITER_CANCEL: "A waiter can cancel only their own order, within 10 minutes and before anything is ready. Ask the admin.",
+    WAITER_CANCEL: "This order can no longer be cancelled: the kitchen or the bar already pressed Ready, or it is older than 10 minutes. Ask the admin.",
     ALREADY_PAID: "This order has already been paid, so it can't be cancelled. Ask the admin.",
     CANCELLED: "This order was cancelled.",
     MANAGER_ROLES: "The general manager can give and change only the team roles (not admin, owner or general manager).",
@@ -101,6 +101,8 @@
   // The admin can open any role's screen exactly as that role sees it (Roles button); viewAs is that role, null = the admin's own screen
   let viewAs = null;
   const asRole = () => viewAs || (session && session.role);
+  // A combined role (made by the admin, e.g. Bar + Finance): the person works in one part at a time, each exactly as that role
+  const multi = () => !!session && session.role !== "admin" && (session.roles || []).length > 1;
   // Interface language (admin-i18n.js): L("English text") gives the text in the language chosen on this device
   const I18N = window.AdminI18n || { lang: () => "en", L: x => x, setLang() {} };
   const L = I18N.L;
@@ -122,7 +124,7 @@
       res = await fetch(URL_, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(Object.assign({ action, token: session && session.token }, extra)),
+        body: JSON.stringify(Object.assign({ action, token: session && session.token }, multi() ? { as: session.role } : {}, extra)),
       });
     } catch (_) {
       throw new Error("Could not reach the Google Sheet. Check the internet connection and try again.");
@@ -157,7 +159,7 @@
     $("#loginMsg").textContent = "Signing in…";
     try {
       const d = await api("login", { user: loginForm.elements.user.value.trim(), password: loginForm.elements.password.value });
-      session = { token: d.token, name: d.name, role: d.role, user: d.user, title: d.title || "", offViews: d.offViews || [], roleOff: !!d.roleOff };
+      session = { token: d.token, name: d.name, role: d.role, roles: d.roles || [d.role], user: d.user, title: d.title || "", offViews: d.offViews || [], roleOff: !!d.roleOff };
       sessionStorage.setItem("selam-admin", JSON.stringify(session));
       try { localStorage.setItem("selam-admin-ignore", loginForm.elements.ignore.checked ? "1" : "0"); } catch (_) {}
       showApp();
@@ -282,7 +284,23 @@
     addEventListener("appinstalled", () => { box.hidden = true; toast(L("Installed. Open “Selam Staff” from your home screen.")); });
   })();
 
-  window.SelamAdmin = { api, toast, esc, L, lang: () => I18N.lang(), session: () => session, can, isAdmin, beep: () => beep(), openView: n => openView(n), hbars, barChart, dayLabel,
+  // The switch between the parts of a combined role: each part opens that role's own screens (and the server checks that part)
+  const PART_ICON = { owner: "👑", manager: "🧭", finance: "💼", reception: "🛎", rooms: "🛏", kitchen: "🍳", waiter: "📝", barista: "🍹", cashier: "💵", butcher: "🥩", meatcashier: "🔪", inventory: "🏬" };
+  function paintPartBar() {
+    const bar = $("#partBar");
+    bar.hidden = !multi();
+    if (!multi()) return;
+    bar.innerHTML = `<span class="sub small">${esc(L("Your screens"))}:</span>` + session.roles.map(r =>
+      `<button type="button" data-part="${r}"${r === session.role ? ' class="on" aria-current="true"' : ""}><span aria-hidden="true">${PART_ICON[r] || "•"}</span> ${esc(L(ROLE_NAMES[r] || r))}</button>`).join("");
+    bar.querySelectorAll("[data-part]").forEach(b => b.addEventListener("click", () => {
+      if (b.dataset.part === session.role) return;
+      session.role = b.dataset.part;
+      sessionStorage.setItem("selam-admin", JSON.stringify(session));
+      location.reload(); // every screen starts again as that role, nothing of the other part stays on screen
+    }));
+  }
+
+  window.SelamAdmin = { api, toast, esc, L, lang: () => I18N.lang(), session: () => session, asRole: () => asRole(), viewing: () => !!viewAs, can, isAdmin, beep: () => beep(), openView: n => openView(n), hbars, barChart, dayLabel,
     qrDataUrl: (t, px) => qrDataUrl(t, px), roleName: r => ROLE_NAMES[r] || r };
 
   // screens the admin switched off for this role (Settings): not in the menu; with none left, a short note instead
@@ -301,7 +319,8 @@
   function showApp() {
     $("#login").hidden = true;
     $("#app").hidden = false;
-    $("#who").innerHTML = `${esc(session.name)} · <span>${esc(session.title || L(ROLE_NAMES[session.role] || session.role))}</span>`;
+    $("#who").innerHTML = `${esc(session.name)} · <span>${esc(session.title || L(ROLE_NAMES[session.role] || session.role))}${multi() ? " → " + esc(L(ROLE_NAMES[session.role])) : ""}</span>`;
+    paintPartBar();
     if (can("manager")) staffBadge();
     viewAs = null; $("#asRoleBar").hidden = true;
     $$("[data-admin]").forEach(b => { b.hidden = !isAdmin(); });
@@ -310,7 +329,14 @@
     hideOff();
     // the admin may have turned screens on or off since the last sign-in
     if (!isAdmin()) api("me").then(d => {
-      const now = d.offViews || [];
+      const now = d.offViews || [], roles = d.roles || [session.role];
+      // the admin changed the combined role since the sign-in: the parts follow at once
+      if (roles.join() !== (session.roles || [session.role]).join()) {
+        session.roles = roles;
+        if (!roles.includes(session.role)) session.role = roles[0];
+        sessionStorage.setItem("selam-admin", JSON.stringify(session));
+        location.reload(); return;
+      }
       if (now.join() === (session.offViews || []).join() && !!d.roleOff === !!session.roleOff) return;
       session.offViews = now; session.roleOff = !!d.roleOff; sessionStorage.setItem("selam-admin", JSON.stringify(session));
       $$("[data-roles]").forEach(b => { b.hidden = !can(b.dataset.roles); });
@@ -361,7 +387,7 @@
   const ICONS = { reports: "📊", overview: "🌐", depts: "🏢", kpi: "🏅", rooms: "🛏", kitchen: "🍳", waiter: "📝", bar: "🍹", butcher: "🥩",
     cashier: "💵", orders: "🧾", stock: "📦", store: "🏬", breaks: "💥", staff: "👥", leave: "🌴", tables: "🪑", dishes: "🍽", menu: "📷",
     offers: "🎁", reviews: "⭐", settings: "⚙️", team: "🗂", expenses: "🧾", meatbuy: "🐂", bulk: "🥩", counter: "🔪", salaries: "💵", meatorders: "🗓", bulkdebts: "📒",
-    finance: "💼", fintax: "🏛", findishes: "🍲", finstock: "🔎", fincosts: "🧾", finbills: "📑", finreport: "📄", finentry: "✏️", suporders: "🛒", storereq: "📥", storelog: "🕘" };
+    finance: "💼", fintax: "🏛", findishes: "🍲", finstock: "🔎", fincosts: "🧾", finbills: "📑", finreport: "📄", finentry: "✏️", suporders: "🛒", storereq: "📥", storelog: "🕘", counts: "⚖️" };
   $$(".views button").forEach(b => { b.dataset.icon = ICONS[b.dataset.view] || "•"; });
   // The owner and the finance officer: their main screens in a bar fixed at the bottom (phone and computer); the rest behind "⋯ More".
   // under: screens reached from inside another one (the finance reports have their own tabs on top), so not in "More" either.
@@ -369,6 +395,10 @@
     owner: { main: ["reports", "meatorders", "meatbuy", "offers"] },
     finance: { main: ["finance", "expenses", "finbills", "finentry"], under: { finance: ["fintax", "findishes", "finstock", "fincosts", "finreport"] } },
     meatcashier: { main: ["cashier", "counter", "bulk", "bulkdebts"] }, // butcher cashier: their 4 screens at the bottom, phone and computer
+    kitchen: { main: ["kitchen", "stock", "breaks"] }, // kitchen: Kitchen, Inventory, Breakages at the bottom
+    barista: { main: ["bar", "stock", "breaks"] }, // barista: Bar, Stock, Breakages at the bottom, phone and computer
+    waiter: { main: ["waiter", "breaks"] }, // waiter: Take orders and Breakages at the bottom, phone and computer
+    inventory: { main: ["store", "suporders", "storereq", "storelog"] }, // inventory: their 4 screens at the bottom, phone and computer
   };
   const dockOf = () => (session && DOCK[asRole()]) || null;
   const parentOf = name => { const d = dockOf(); return d && d.under ? Object.keys(d.under).find(k => d.under[k].includes(name)) || "" : ""; };
@@ -434,7 +464,7 @@
     ["butcher", "🥩", "Meat to cut, meat supply requests"], ["meatcashier", "🔪", "Counter sales, bulk sales, debts"], ["inventory", "🏬", "Store, requests, suppliers"],
   ];
   // the admin's own screen: the overview pages as tabs; the settings are in ☰ Customize
-  const ADMIN_HOME = ["reports", "orders", "overview", "depts", "kpi"];
+  const ADMIN_HOME = ["reports", "orders", "counts", "overview", "depts", "kpi"];
   const adminTabs = () => $$(".views button").forEach(b => { b.hidden = !ADMIN_HOME.includes(b.dataset.view); });
   const viewsOfRole = r => $$(".views button[data-roles]").filter(b => b.dataset.roles.split(" ").includes(r));
   const FIRST_VIEW = { admin: "reports", owner: "reports", manager: "reports", finance: "finance", inventory: "store", kitchen: "kitchen", butcher: "butcher", waiter: "waiter", barista: "bar", cashier: "cashier", meatcashier: "cashier", reception: "rooms", rooms: "rooms" };
@@ -509,7 +539,7 @@
     { k: "guests", icon: "🛏", name: "Rooms & guests", desc: "Bookings, online applications, reviews and offers", subs: [["Rooms", ["rooms"]], ["Guests", ["reviews", "offers"]]] },
     { k: "restaurant", icon: "🍽", name: "Restaurant", desc: "Orders, kitchen, bar and cashier", subs: [["Take and serve", ["waiter", "kitchen", "bar"]], ["Payment", ["cashier"]]] },
     { k: "butchery", icon: "🥩", name: "Butchery", desc: "Meat counter, bulk sales and buying meat", subs: [["Sell", ["butcher", "counter", "bulk", "bulkdebts"]], ["Plan and buy", ["meatorders", "meatbuy"]]] },
-    { k: "stock", icon: "📦", name: "Stock & store", desc: "What is in stock, requests and suppliers", subs: [["In stock", ["stock", "store", "breaks"]], ["Requests and buying", ["storereq", "suporders", "storelog"]]] },
+    { k: "stock", icon: "📦", name: "Stock & store", desc: "What is in stock, requests and suppliers", subs: [["In stock", ["stock", "store", "breaks"]], ["Requests and buying", ["storereq", "suporders", "storelog"]], ["Checks", ["counts"]]] },
     { k: "money", icon: "💼", name: "Money", desc: "Finance reports, costs, bills and taxes", subs: [["Reports", ["finance", "finreport", "findishes"]], ["Costs and bills", ["expenses", "fincosts", "finbills", "finentry"]], ["Checks and taxes", ["finstock", "fintax"]]] },
     { k: "team", icon: "👥", name: "Team", desc: "Staff, work plan, holidays and salaries", subs: [["People", ["staff", "team", "leave"]], ["Pay", ["salaries"]]] },
     { k: "setup", icon: "⚙️", name: "Menu & settings", desc: "Dishes, website, rooms, tables and settings", subs: [["Menu and website", ["dishes", "menu"]], ["Settings", ["tables", "settings"]]] },
@@ -521,7 +551,7 @@
     butcher: "Meat to cut at the counter", counter: "Sell meat at the counter", bulk: "Big meat orders for hotels and shops", bulkdebts: "Who still owes for meat",
     meatorders: "Planned bulk meat orders", meatbuy: "Animals and meat bought",
     stock: "Drinks and food in the kitchen and bar", store: "Goods kept in the store", breaks: "Broken or lost items",
-    storereq: "What the kitchen and bar asked for", suporders: "Orders sent to suppliers", storelog: "Everything that came in or went out",
+    storereq: "What the kitchen and bar asked for", suporders: "Orders sent to suppliers", storelog: "Everything that came in or went out", counts: "Counts below or above the system",
     finance: "Profit, income and costs", finreport: "The report for the month", findishes: "Which dishes earn the most",
     expenses: "Record a cost", fincosts: "Every cost in one list", finbills: "Bills to pay and money owed to you", finentry: "Enter monthly figures",
     finstock: "Count the stock and compare", fintax: "VAT, pension and other taxes",
@@ -2139,7 +2169,7 @@
     $("#staffRoles").innerHTML = `<h3>${L("Your own roles")}</h3><div class="role-chips">` + customRoles.map(r => {
       const n = staff.filter(s => s.custom === r.key && !s.archived).length;
       return `<button type="button" class="role-chip" data-key="${esc(r.key)}"${isAdmin() || TEAM_ROLES.includes(r.base) ? "" : " disabled"}><b>${esc(roleKeyName(r.key))}</b>
-        <span class="sub small">${L("works like")} ${esc(L(ROLE_NAMES[r.base]))} · ${n} ${L(n === 1 ? "person" : "people")}</span></button>`;
+        <span class="sub small">${L("works like")} ${[r.base].concat(r.also || []).map(k => esc(L(ROLE_NAMES[k]))).join(" + ")} · ${n} ${L(n === 1 ? "person" : "people")}</span></button>`;
     }).join("") + `</div>`;
     $$("#staffRoles [data-key]").forEach(b => b.addEventListener("click", () => openRole(customRoles.find(r => r.key === b.dataset.key))));
 
@@ -2221,15 +2251,24 @@
     roleForm.elements.base.innerHTML = Object.keys(ROLE_NAMES).filter(k => k !== "admin" && (isAdmin() || TEAM_ROLES.includes(k)))
       .map(k => `<option value="${k}">${esc(L(ROLE_NAMES[k]))}</option>`).join("");
     if (r) { roleForm.elements.name.value = r.name; roleForm.elements.am.value = r.am || ""; roleForm.elements.base.value = r.base; }
+    paintAlso(r ? r.also || [] : []);
     $("#roleDelete").hidden = !r;
     $("#roleModal").showModal();
     roleForm.elements.name.focus();
   }
+  // Also the screens of: more roles in one (e.g. Barista + Finance officer); the person switches between them at the top
+  function paintAlso(on) {
+    const base = roleForm.elements.base.value;
+    const keep = new Set(on || $$("#roleAlso input:checked").map(x => x.value));
+    $("#roleAlso").innerHTML = Object.keys(ROLE_NAMES).filter(k => k !== "admin" && k !== base && (isAdmin() || TEAM_ROLES.includes(k)))
+      .map(k => `<label class="check"><input type="checkbox" value="${k}"${keep.has(k) ? " checked" : ""}> ${esc(L(ROLE_NAMES[k]))}</label>`).join("");
+  }
+  roleForm.elements.base.addEventListener("change", () => paintAlso(null));
   roleForm.addEventListener("submit", async e => {
     e.preventDefault();
     const f = roleForm.elements;
     try {
-      gotStaff(await api("saveRole", { key: roleEditing ? roleEditing.key : "", name: f.name.value, am: f.am.value, base: f.base.value }));
+      gotStaff(await api("saveRole", { key: roleEditing ? roleEditing.key : "", name: f.name.value, am: f.am.value, base: f.base.value, also: $$("#roleAlso input:checked").map(x => x.value) }));
       $("#roleModal").close();
       toast(L("Saved. You can give this role to staff now."));
     } catch (err) { $("#roleMsg").textContent = err.message; }
@@ -2583,5 +2622,6 @@
 
   /* ================= Start ================= */
   if (!URL_) $("#loginMsg").textContent = "Not connected yet: put the Google Apps Script web-app URL in config.js (see google-sheet/SETUP.md).";
-  if (session && session.token) showApp();
+  // signed in already (page reloaded): start once every page script (finance, store, floor…) is listening
+  if (session && session.token) { if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => showApp()); else showApp(); }
 })();

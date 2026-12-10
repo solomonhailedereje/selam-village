@@ -212,7 +212,7 @@ const ROLE_ACTIONS = {
   // Barista: the bar's orders, and the bar stock (deliveries, counts)
   barista: ["me", "listTable", "setStation", "listStock", "stockCount", "listStore", "requestStock", "receiveRequest", "cancelRequest", "listBreaks", "reportBreak"],
   // Inventory (store keeper): registers deliveries into the store, supplies the bar's and the kitchen's requests, counts the store
-  inventory: ["me", "listStock", "listStore", "saveStockItem", "stockIn", "stockCount", "supplyRequest", "cancelRequest", "listPOs", "savePO", "setPOStatus", "receivePO"],
+  inventory: ["me", "listStock", "listStore", "saveStockItem", "stockIn", "stockCount", "supplyRequest", "cancelRequest", "listPOs", "savePO", "setPOStatus", "receivePO", "refillForecast"],
   // Cashier: takes payment for everything except the butcher dishes
   cashier: ["me", "listTable", "payTable", "joinTables", "splitTable"],
   // Butcher cashier: takes payment for the butcher dishes (raw meat, tibs)
@@ -221,11 +221,11 @@ const ROLE_ACTIONS = {
   // payments and buying prices are taken out of every answer (noMoney_)
   manager: ["me", "report", "kpis", "insights", "listTable", "listRes", "listFood", "listStock", "listStore", "orders", "translate",
     // …and runs the team: staff accounts for the operational roles, and the holiday planner
-    "listStaff", "saveStaff", "setStaffActive", "approveStaff", "refuseStaff", "archiveStaff", "restoreStaff", "saveRole", "deleteRole", "listLeave", "saveLeave", "deleteLeave", "getLayout", "saveLayout", "saveAssign", "listDishes", "saveDish", "listReviews", "setReview", "listOffers", "listBreaks"],
+    "listStaff", "saveStaff", "setStaffActive", "approveStaff", "refuseStaff", "archiveStaff", "restoreStaff", "saveRole", "deleteRole", "listLeave", "saveLeave", "deleteLeave", "getLayout", "saveLayout", "saveAssign", "listDishes", "saveDish", "listReviews", "setReview", "listOffers", "listBreaks", "refillForecast", "countAlerts"],
   // Owner: sees how things are going (money included), the KPIs and what to improve per department; changes nothing
   // Finance officer: the company's money, taxes, stock losses, what is owed both ways; writes expenses and bills to pay
-  finance: ["me", "translate", "finance", "saveFinSettings", "saveBill", "payBill", "deleteBill", "listExpenses", "saveExpense", "deleteExpense", "profit", "listSalaries"],
-  owner: ["me", "report", "profit", "finance", "translate", "orders", "listOffers", "checkOffer", "listMeatBuys", "saveMeatBuy", "deleteMeatBuy", "buyPlan", "saveOxYield", "listSalaries", "markSalary"],
+  finance: ["me", "translate", "finance", "saveFinSettings", "saveBill", "payBill", "deleteBill", "listExpenses", "saveExpense", "deleteExpense", "profit", "listSalaries", "countAlerts"],
+  owner: ["me", "report", "profit", "finance", "translate", "orders", "listOffers", "checkOffer", "listMeatBuys", "saveMeatBuy", "deleteMeatBuy", "buyPlan", "saveOxYield", "listSalaries", "markSalary", "countAlerts"],
 };
 ROLE_ACTIONS.kitchen.push("listTable", "setStation", "listStock", "stockCount", "listStore", "requestStock", "receiveRequest", "cancelRequest", "listBreaks", "reportBreak");
 // admin: everything, including setup (menu, staff, settings). It was called "owner" before; "owner" is now the view-only role.
@@ -244,12 +244,14 @@ function admin_(data) {
     if (data.action === "forgotPassword") { forgotPassword_(data); return json_({ ok: true }); }
     if (data.action === "resetPassword") return json_(Object.assign({ ok: true }, resetPassword_(data)));
     const who = session_(data.token);
+    // a combined role works in one of its parts at a time: the page says which, and only a part the person has counts
+    if (data.as && who.role !== "admin" && (who.roles || []).indexOf(String(data.as)) >= 0) who.role = String(data.as);
     const out_ = obj => json_(who.role === "manager" ? noMoney_(obj) : obj);
     if (who.role !== "admin" && (ROLE_ACTIONS[who.role] || []).indexOf(data.action) < 0) throw new Error("NOT_ALLOWED");
     if (who.role === "manager" && managerBlocked_(data.action)) throw new Error("NOT_ALLOWED"); // a part the admin turned off
     if (who.role !== "admin" && data.action !== "me" && roleAllOff_(who.role)) throw new Error("ROLE_OFF"); // the whole role is switched off
     switch (data.action) {
-      case "me": return out_({ ok: true, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) });
+      case "me": return out_({ ok: true, name: who.name, role: who.role, roles: who.roles || [who.role], user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) });
       case "dashboard": return out_(Object.assign({ ok: true }, dashboard_(data.days)));
       case "orders": return out_({ ok: true, orders: orders_(who), roomApps: ORDER_KINDS[who.role] ? 0 : roomAppsWaiting_(), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
       case "setStatus": setStatus_(data, who); return out_({ ok: true });
@@ -377,7 +379,7 @@ function login_(data) {
     const all = staffList_().filter(x => x.user === user || (x.email && x.email === user))[0];
     if (all && all.pending && hash_(all.salt, password) === all.hash) throw new Error("PENDING_APPROVAL");
     const s = all && all.active !== false && !all.archived && !all.pending && all.role !== NO_ROLE && all.hash ? all : null;
-    if (s && hash_(s.salt, password) === s.hash) who = { user: s.user, name: s.name, role: s.role, title: titleOf_(s) };
+    if (s && hash_(s.salt, password) === s.hash) who = { user: s.user, name: s.name, role: s.role, title: titleOf_(s), roles: rolesOf_(s) };
   }
   if (!who) {
     cache.put(failKey, String(Number(cache.get(failKey) || 0) + 1), 900);
@@ -386,7 +388,7 @@ function login_(data) {
   }
   const token = Utilities.getUuid();
   cache.put("sess:" + token, JSON.stringify(who), 21600); // 6 hours, renewed while in use
-  return { token: token, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) };
+  return { token: token, name: who.name, role: who.role, roles: who.roles || [who.role], user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) };
 }
 
 function session_(token) {
@@ -399,7 +401,7 @@ function session_(token) {
   if (!who.builtin) { // a deactivated account or a changed role takes effect at once
     const s = staffList_().filter(x => x.user === who.user)[0];
     if (!s || s.active === false || s.archived || s.pending || s.role === NO_ROLE) { cache.remove("sess:" + token); throw new Error("SESSION_EXPIRED"); }
-    who.role = s.role; who.name = s.name; who.title = titleOf_(s);
+    who.role = s.role; who.name = s.name; who.title = titleOf_(s); who.roles = rolesOf_(s);
   }
   cache.put("sess:" + token, JSON.stringify(who), 21600);
   return who;
@@ -479,6 +481,13 @@ function setStaffActive_(data, who) {
 function customRoles_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("CUSTOM_ROLES") || "[]") || []; } catch (err) { return []; }
 }
+// All the screens a person has: their role, plus the other roles a combined role of the admin adds (e.g. Bar + Finance)
+function rolesOf_(s) {
+  const c = s.custom ? customRoles_().filter(r => r.key === s.custom)[0] : null;
+  const out = [s.role];
+  (c && Array.isArray(c.also) ? c.also : []).forEach(r => { if (ROLES.indexOf(r) >= 0 && r !== "admin" && out.indexOf(r) < 0) out.push(r); });
+  return out;
+}
 function titleOf_(s) {
   const c = s.custom ? customRoles_().filter(r => r.key === s.custom)[0] : null;
   return c ? c.name : "";
@@ -500,6 +509,9 @@ function saveRole_(data, who) {
   const base = String(data.base || "");
   if (ROLES.indexOf(base) < 0 || base === "admin") throw new Error("ROLE_BASE");
   if (who.role === "manager" && TEAM_ROLES.indexOf(base) < 0) throw new Error("MANAGER_ROLES");
+  // a combined role: more screens on top of the first one (only the admin may add roles outside the team)
+  const also = (Array.isArray(data.also) ? data.also : []).map(String).filter((r, i, a) => ROLES.indexOf(r) >= 0 && r !== "admin" && r !== base && a.indexOf(r) === i).slice(0, 5);
+  if (who.role === "manager" && also.some(r => TEAM_ROLES.indexOf(r) < 0)) throw new Error("MANAGER_ROLES");
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -509,7 +521,8 @@ function saveRole_(data, who) {
     if (roles.some(x => x !== r && x.name.toLowerCase() === name.toLowerCase())) throw new Error("ROLE_SAME");
     if (r && who.role === "manager" && TEAM_ROLES.indexOf(r.base) < 0) throw new Error("MANAGER_ROLES");
     if (!r) { r = { key: "c" + Utilities.getUuid().replace(/-/g, "").slice(0, 8) }; roles.push(r); }
-    r.name = name; r.am = safe_(String(data.am || "").trim().slice(0, 40)); r.base = base;
+    if (r.also && who.role === "manager" && r.also.some(x => TEAM_ROLES.indexOf(x) < 0)) throw new Error("MANAGER_ROLES");
+    r.name = name; r.am = safe_(String(data.am || "").trim().slice(0, 40)); r.base = base; r.also = also;
     const props = PropertiesService.getScriptProperties();
     props.setProperty("CUSTOM_ROLES", JSON.stringify(roles));
     // the people with this role get what the new base role can do
