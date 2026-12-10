@@ -102,6 +102,7 @@ function doGet(e) {
   if (p.action === "booking") return json_(bookingStatus_(p.code));
   if (p.action === "order") return json_(foodOrderStatus_(p.code));
   if (p.action === "reviews") return json_(publicReviews_());
+  if (p.action === "unsubscribe") return promoUnsubscribe_(p); // the link at the bottom of a promotional email (Promo.gs)
   return json_({ ok: true, message: "Selam Village booking endpoint is running." });
 }
 
@@ -292,6 +293,10 @@ function admin_(data) {
       case "restoreStaff": archiveStaff_(data, who, false); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
       case "saveRole": saveRole_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
       case "deleteRole": deleteRole_(data, who); return out_({ ok: true, staff: publicStaff_(), roles: customRoles_() });
+      // Promotional emails to customers (Promo.gs): admin only (not in any role's list)
+      case "promoList": return out_(Object.assign({ ok: true }, promoList_()));
+      case "promoTest": return out_(Object.assign({ ok: true }, promoTest_(data, who)));
+      case "promoSend": return out_(Object.assign({ ok: true }, promoSend_(data, who)));
       case "listReviews": return out_({ ok: true, reviews: listReviews_() });
       case "setReview": setReview_(data, who); return out_({ ok: true, reviews: listReviews_() });
       default: {
@@ -981,10 +986,10 @@ function text_(v) {
  * ==================================================================== */
 const RES_HEADERS = ["Received", "Status", "Code", "Source", "Stay type", "Room type", "Room number", "Check in", "Check out", "Guests", "Rooms",
   "Price", "Payment", "Paid", "Payment ref", "Hold until",
-  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Document", "Language", "Created by", "History"];
+  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Document", "Language", "Created by", "History", "Offers by email"];
 const RES_STATUSES = ["Awaiting payment", "Pending", "Confirmed", "Checked in", "Checked out", "Cancelled"];
 const RES_EDITABLE = ["Stay type", "Room type", "Room number", "Check in", "Check out", "Guests", "Rooms", "Price", "Payment", "Paid",
-  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Language"];
+  "Full name", "Phone", "Email", "Nationality", "ID type", "ID number", "Home address", "Notes", "Language", "Offers by email"];
 const RES_REQUIRED = ["Full name", "Phone", "Check in", "Check out", "Nationality", "ID type", "ID number"];
 // Website form labels (script.js FIELD_LABELS) → reservation columns
 const RES_FROM_WEB = { "Room": "Room type", "Name": "Full name", "Message": "Notes" };
@@ -2059,12 +2064,16 @@ function foodStats_(keys) {
  * New reviews wait as "New" so spam or abuse never reaches the website. Staff can reply; the reply is shown too.
  * ==================================================================== */
 const REVIEW_SHEET = "Reviews";
-const REVIEW_HEADERS = ["ID", "Received", "Status", "Name", "Rating", "Visit", "Review", "Email", "Language", "Reply", "History"];
+const REVIEW_HEADERS = ["ID", "Received", "Status", "Name", "Rating", "Visit", "Review", "Email", "Language", "Reply", "History", "Offers by email"];
 const REVIEW_VISITS = ["Restaurant", "Rooms", "Halls & events", "Catering", "Meat supply"];
 const REVIEW_STATUSES = ["New", "Published", "Hidden"];
 
 function reviewTable_() {
-  sheet_(REVIEW_SHEET, REVIEW_HEADERS);
+  const sheet = sheet_(REVIEW_SHEET, REVIEW_HEADERS);
+  // columns added in later versions (e.g. "Offers by email") go at the end of an older sheet
+  const have = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0].map(String);
+  const missing = REVIEW_HEADERS.filter(h => have.indexOf(h) < 0);
+  if (missing.length) sheet.getRange(1, have.filter(String).length + 1, 1, missing.length).setValues([missing]).setFontWeight("bold");
   return readTable_(REVIEW_SHEET);
 }
 function reviewObj_(t, i, withPrivate) {
@@ -2100,7 +2109,7 @@ function webReview_(data) {
   try {
     const t = reviewTable_();
     const row = t.headers.map(h => ({ ID: "R" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase(), Received: new Date(), Status: "New",
-      Name: text_(name), Rating: rating, Visit: visit, Review: text_(text), Email: text_(email), Language: data.lang === "am" ? "Amharic" : "English",
+      Name: text_(name), Rating: rating, Visit: visit, Review: text_(text), Email: text_(email), Language: data.lang === "am" ? "Amharic" : "English", "Offers by email": data.offers === true && email ? "Yes" : "No",
       Reply: "", History: "" })[h]);
     t.sheet.appendRow(row);
   } finally {

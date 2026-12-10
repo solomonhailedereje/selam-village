@@ -1448,3 +1448,18 @@ body.admin-home .views [data-view="counts"] { order: 1; }
 .rcv-diff.ok { color: #1f7a3a; } .rcv-diff.less { color: #8a0303; } .rcv-diff.more { color: #1f6f8b; }
 .arrive-box { border-left: 4px solid #1f6f8b; background: #eef7fa; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .arrive-box p { margin: 0; }
+
+/* Email customers (promotional emails) */
+.promo-form h3 { margin: 18px 0 8px; font-size: 1rem; }
+.promo-form h3:first-child { margin-top: 0; }
+.promo-form textarea { width: 100%; font: inherit; }
+.promo-am { margin: 6px 0 4px; }
+.promo-am summary { cursor: pointer; color: var(--accent); font-size: .92rem; margin-bottom: 8px; }
+.promo-list { max-height: 340px; overflow: auto; border: 1px solid #eee; border-radius: 8px; }
+.promo-list td:first-child, .promo-list th:first-child { width: 36px; text-align: center; }
+.promo-list tr.off { color: var(--muted); }
+.promo-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.promo-msg-ok { color: #1d7a3a !important; }
+@media (max-width: 640px) { .promo-actions .btn { flex: 1 1 100%; } .promo-list .hide-phone { display: none; } }
+.consent-line { flex-direction: row !important; align-items: flex-start; gap: 10px; cursor: pointer; }
+.consent-line input { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 2px; accent-color: var(--accent); }

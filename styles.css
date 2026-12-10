@@ -633,3 +633,8 @@ body.has-cart { padding-bottom: 76px; }
 
 .eth-hidden { display: none !important; }
 .field-note { display: block; margin-top: 4px; font-size: .8rem; opacity: .75; font-weight: 400; }
+
+/* "Email me offers" consent box (unticked by default) */
+.inquiry .consent { flex-direction: row; align-items: flex-start; gap: 10px; font-size: .92rem; cursor: pointer; }
+.inquiry .consent input { width: 18px; height: 18px; flex: 0 0 18px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }
+.inquiry .consent span { font-weight: 400; }

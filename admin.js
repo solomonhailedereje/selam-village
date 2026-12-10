@@ -387,7 +387,7 @@
   const ICONS = { reports: "📊", overview: "🌐", depts: "🏢", kpi: "🏅", rooms: "🛏", kitchen: "🍳", waiter: "📝", bar: "🍹", butcher: "🥩",
     cashier: "💵", orders: "🧾", stock: "📦", store: "🏬", breaks: "💥", staff: "👥", leave: "🌴", tables: "🪑", dishes: "🍽", menu: "📷",
     offers: "🎁", reviews: "⭐", settings: "⚙️", team: "🗂", expenses: "🧾", meatbuy: "🐂", bulk: "🥩", counter: "🔪", salaries: "💵", meatorders: "🗓", bulkdebts: "📒",
-    finance: "💼", fintax: "🏛", findishes: "🍲", finstock: "🔎", fincosts: "🧾", finbills: "📑", finreport: "📄", finentry: "✏️", suporders: "🛒", storereq: "📥", storelog: "🕘", counts: "⚖️" };
+    finance: "💼", fintax: "🏛", findishes: "🍲", finstock: "🔎", fincosts: "🧾", finbills: "📑", finreport: "📄", finentry: "✏️", suporders: "🛒", storereq: "📥", storelog: "🕘", counts: "⚖️", promo: "📣" };
   $$(".views button").forEach(b => { b.dataset.icon = ICONS[b.dataset.view] || "•"; });
   // The owner and the finance officer: their main screens in a bar fixed at the bottom (phone and computer); the rest behind "⋯ More".
   // under: screens reached from inside another one (the finance reports have their own tabs on top), so not in "More" either.
@@ -464,7 +464,7 @@
     ["butcher", "🥩", "Meat to cut, meat supply requests"], ["meatcashier", "🔪", "Counter sales, bulk sales, debts"], ["inventory", "🏬", "Store, requests, suppliers"],
   ];
   // the admin's own screen: the overview pages as tabs; the settings are in ☰ Customize
-  const ADMIN_HOME = ["reports", "orders", "counts", "overview", "depts", "kpi"];
+  const ADMIN_HOME = ["reports", "orders", "promo", "counts", "overview", "depts", "kpi"];
   const adminTabs = () => $$(".views button").forEach(b => { b.hidden = !ADMIN_HOME.includes(b.dataset.view); });
   const viewsOfRole = r => $$(".views button[data-roles]").filter(b => b.dataset.roles.split(" ").includes(r));
   const FIRST_VIEW = { admin: "reports", owner: "reports", manager: "reports", finance: "finance", inventory: "store", kitchen: "kitchen", butcher: "butcher", waiter: "waiter", barista: "bar", cashier: "cashier", meatcashier: "cashier", reception: "rooms", rooms: "rooms" };
@@ -536,7 +536,7 @@
   /* ---- The admin's menu: a few big sections, each with small groups and a line on what every page is for ---- */
   const NAV_SECTIONS = [
     { k: "overview", icon: "📊", name: "Overview", desc: "How the business is doing, website requests", subs: [["Reports", ["reports", "overview", "depts", "kpi"]], ["From the website", ["orders"]]] },
-    { k: "guests", icon: "🛏", name: "Rooms & guests", desc: "Bookings, online applications, reviews and offers", subs: [["Rooms", ["rooms"]], ["Guests", ["reviews", "offers"]]] },
+    { k: "guests", icon: "🛏", name: "Rooms & guests", desc: "Bookings, online applications, reviews and offers", subs: [["Rooms", ["rooms"]], ["Guests", ["reviews", "offers", "promo"]]] },
     { k: "restaurant", icon: "🍽", name: "Restaurant", desc: "Orders, kitchen, bar and cashier", subs: [["Take and serve", ["waiter", "kitchen", "bar"]], ["Payment", ["cashier"]]] },
     { k: "butchery", icon: "🥩", name: "Butchery", desc: "Meat counter, bulk sales and buying meat", subs: [["Sell", ["butcher", "counter", "bulk", "bulkdebts"]], ["Plan and buy", ["meatorders", "meatbuy"]]] },
     { k: "stock", icon: "📦", name: "Stock & store", desc: "What is in stock, requests and suppliers", subs: [["In stock", ["stock", "store", "breaks"]], ["Requests and buying", ["storereq", "suporders", "storelog"]], ["Checks", ["counts"]]] },
@@ -551,7 +551,7 @@
     butcher: "Meat to cut at the counter", counter: "Sell meat at the counter", bulk: "Big meat orders for hotels and shops", bulkdebts: "Who still owes for meat",
     meatorders: "Planned bulk meat orders", meatbuy: "Animals and meat bought",
     stock: "Drinks and food in the kitchen and bar", store: "Goods kept in the store", breaks: "Broken or lost items",
-    storereq: "What the kitchen and bar asked for", suporders: "Orders sent to suppliers", storelog: "Everything that came in or went out", counts: "Counts below or above the system",
+    storereq: "What the kitchen and bar asked for", suporders: "Orders sent to suppliers", storelog: "Everything that came in or went out", counts: "Counts below or above the system", promo: "Send an offer by email to your customers",
     finance: "Profit, income and costs", finreport: "The report for the month", findishes: "Which dishes earn the most",
     expenses: "Record a cost", fincosts: "Every cost in one list", finbills: "Bills to pay and money owed to you", finentry: "Enter monthly figures",
     finstock: "Count the stock and compare", fintax: "VAT, pension and other taxes",
@@ -1801,6 +1801,7 @@
     if (r) [...resForm.elements].forEach(el => {
       if (!el.name || el.type === "file" || r[el.name] == null) return;
       if (el.name === "Nationality" && window.Countries) { Countries.choose(el, r[el.name]); return; }
+      if (el.type === "checkbox") { el.checked = /^yes$/i.test(String(r[el.name])); return; }
       if (el.name === "Stay type") { el.value = pkgName(r); return; }
       if (el.tagName === "SELECT" && r[el.name] && ![...el.options].some(o => o.value === r[el.name])) el.add(new Option(r[el.name]));
       el.value = r[el.name];
@@ -1901,7 +1902,7 @@
     if (dayUse) resForm.elements["Check out"].value = resForm.elements["Check in"].value;
     else if (resForm.elements["Check out"].value <= resForm.elements["Check in"].value) { msg.textContent = "Check-out must be after check-in."; return; }
     const fields = {};
-    [...resForm.elements].forEach(el => { if (el.name && el.type !== "file") fields[el.name] = el.value.trim(); });
+    [...resForm.elements].forEach(el => { if (el.name && el.type !== "file") fields[el.name] = el.type === "checkbox" ? (el.checked ? "Yes" : "No") : el.value.trim(); });
     const btn = $("#formSubmit");
     btn.disabled = true;
     msg.textContent = "Saving…";

@@ -1,5 +1,6 @@
 /* Amharic translations. English text lives in index.html and is captured at load time. */
 window.SELAM_AM = {
+  "form.offers": "አዎ፣ የሰላም ቪሌጅ ቅናሾችንና ዜናዎችን በኢሜይል ላኩልኝ። በማንኛውም ጊዜ ማቆም እችላለሁ።",
   "rv.eyebrow": "የእንግዶች አስተያየት",
   "rv.title": "እንግዶቻችን ምን ይላሉ",
   "rv.loading": "አስተያየቶች በመጫን ላይ…",

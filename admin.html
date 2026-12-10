@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=202612101500">
+  <link rel="stylesheet" href="admin.css?v=202612101930">
   <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
   <link rel="manifest" href="admin.webmanifest">
   <meta name="theme-color" content="#8a0303">
@@ -131,6 +131,7 @@
       <button type="button" data-view="offers" data-roles="owner manager" data-group="menu">Offers to clients <span class="badge" id="offerBadge" hidden></span></button>
       <button type="button" data-view="reviews" data-roles="manager reception" data-group="menu">Reviews <span class="badge" id="reviewBadge" hidden></span></button>
       <button type="button" data-view="settings" data-admin data-group="setup">Settings</button>
+      <button type="button" data-view="promo" data-admin data-group="guests">Email customers</button>
     </nav>
     <div class="add-wrap" id="addWrap" hidden>
       <button type="button" class="btn add-btn" id="addBtn" aria-haspopup="true" aria-expanded="false">👁 <span>Roles</span></button>
@@ -675,6 +676,33 @@
     </section>
 
     <!-- Store history -->
+    <!-- Email customers (admin): a promotional email to the customers who gave their email on the website -->
+    <section class="view" data-view="promo" hidden>
+      <div class="bar"><h2>Email customers</h2></div>
+      <p class="sub">Only customers who agreed to receive offers: they ticked "Yes, email me Selam Village offers" on the website (room booking, events, catering, meat supply, review), or reception ticked it with their agreement. Each customer gets their own email (nobody sees the others), in English or Amharic, with an "Unsubscribe" link.</p>
+      <div class="rv-tiles" id="promoTiles"></div>
+      <form class="card promo-form" id="promoForm" autocomplete="off">
+        <h3>1. Write the email</h3>
+        <label class="field"><span>Subject *</span><input name="subject" maxlength="150" required placeholder="e.g. Weekend offer: 20% off the night package"></label>
+        <label class="field"><span>Message *</span><textarea name="message" rows="7" maxlength="5000" required placeholder="Write your offer. &quot;Dear (name),&quot; and a link to the website are added for you."></textarea></label>
+        <details class="promo-am"><summary>Amharic version (optional: for customers who used the Amharic website)</summary>
+          <label class="field"><span>Subject in Amharic</span><input name="subjectAm" maxlength="150" lang="am"></label>
+          <label class="field"><span>Message in Amharic</span><textarea name="messageAm" rows="6" maxlength="5000" lang="am"></textarea></label>
+        </details>
+        <h3>2. Who receives it</h3>
+        <div class="chips promo-who" id="promoWho"></div>
+        <div class="table-wrap promo-list" id="promoList"><p class="none">Loading…</p></div>
+        <h3>3. Send</h3>
+        <div class="promo-actions">
+          <button type="button" class="btn btn-ghost" id="promoTest">✉️ Send me a test first</button>
+          <button type="submit" class="btn" id="promoSend">📣 Send</button>
+          <button type="button" class="btn btn-ghost" id="promoCopy">📋 Copy the emails</button>
+        </div>
+        <p class="msg" id="promoMsg" aria-live="polite"></p>
+      </form>
+      <div class="card"><h3>Sent before</h3><div class="table-wrap" id="promoPast"></div></div>
+    </section>
+
     <!-- Count differences (admin, owner, general manager, finance): a count below or above what the system expected -->
     <section class="view" data-view="counts" hidden>
       <div class="bar">
@@ -989,6 +1017,7 @@
         <label class="field"><span>Full name *</span><input name="Full name" required autocomplete="off"></label>
         <label class="field"><span>Phone *</span><input name="Phone" type="tel" required autocomplete="off"></label>
         <label class="field"><span>Email (the QR code is sent here)</span><input name="Email" type="email" autocomplete="off"></label>
+        <label class="field consent-line"><input type="checkbox" name="Offers by email" value="Yes"><span>The guest agrees to receive offers by email (ask first; leave unticked if they did not say yes)</span></label>
         <label class="field"><span>Nationality *</span><select name="Nationality" required data-countries><option value="Ethiopia" selected>Ethiopia</option></select></label>
         <label class="field"><span>ID type *</span>
           <select name="ID type" required><option value="">Choose…</option><option>National ID (Fayda)</option><option>Kebele ID</option><option>Passport</option><option>Driver's licence</option></select></label>
@@ -1396,11 +1425,11 @@
 
 <script src="countries.js?v=202612101800"></script>
 <script src="config.js?v=202612101700"></script>
-<script src="i18n.js?v=202612100000"></script>
+<script src="i18n.js?v=202612101930"></script>
 <script src="vendor/qrcode.js?v=1.4.4"></script>
 <script src="ethcal.js?v=202612050900"></script>
-<script src="admin-am.js?v=202612101500"></script>
-<script src="admin-i18n.js?v=202612100000"></script>
+<script src="admin-am.js?v=202612101930"></script>
+<script src="admin-i18n.js?v=202612101930"></script>
 <script src="admin-floor.js?v=202612100800"></script>
 <script src="admin-reviews.js?v=202612050900"></script>
 <script src="admin-store.js?v=202612101500"></script>
@@ -1412,11 +1441,12 @@
 <script src="admin-finance.js?v=202612100500" defer></script>
 <script src="admin-salary.js?v=202612051100" defer></script>
 <script src="admin-po.js?v=202612101100" defer></script>
+<script src="admin-promo.js?v=202612101930" defer></script>
 <script src="admin-counts.js?v=202612101500" defer></script>
 <script src="admin-refill.js?v=202612101140" defer></script>
 <script src="admin-counter.js?v=202612042100" defer></script>
 <script src="admin-meat.js?v=202612051100"></script>
 <script src="admin-reports.js?v=202612100500"></script>
-<script src="admin.js?v=202612101800"></script>
+<script src="admin.js?v=202612101930"></script>
 </body>
 </html>

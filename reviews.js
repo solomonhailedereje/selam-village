@@ -134,7 +134,7 @@
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ form: "Review", rating: +rating.value, name: f.name.value, visit: f.visit.value, text: f.text.value,
-          email: f.email.value, website: f.website.value, lang: lang(), vid }),
+          email: f.email.value, offers: !!(f.offers && f.offers.checked), website: f.website.value, lang: lang(), vid }),
       });
       const out = await res.json();
       if (!out.ok) throw new Error(out.error);

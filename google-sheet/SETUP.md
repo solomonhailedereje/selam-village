@@ -17,6 +17,7 @@ visits and stores the menu, and powers the admin page (`admin.html`).
    - name **Floor**: the content of `google-sheet/Floor.gs` (waiters, kitchen / bar / butcher screens, cashiers, bar stock)
    - name **Finance**: the content of `google-sheet/Finance.gs` (finance reports and salaries on the admin page)
    - name **Forecast**: the content of `google-sheet/Forecast.gs` (when to order next: learns from the sales and the suppliers' delivery times)
+   - name **Promo**: the content of `google-sheet/Promo.gs` (promotional emails to customers, with an unsubscribe link)
 3. (Optional) To send the emails to a different address, put it inside the quotes on the
    `NOTIFY_EMAIL` line. Leave it empty to use the sheet owner's Gmail.
 4. Click the **Save** icon.

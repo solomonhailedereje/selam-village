@@ -255,7 +255,7 @@
   const FIELD_LABELS = {
     pkg: "Package", room: "Room", where: "Where", type: "Event type", name: "Name", phone: "Phone",
     email: "Email", date: "Event date", checkin: "Check in", checkout: "Check out",
-    guests: "Guests", rooms: "Rooms", msg: "Message",
+    guests: "Guests", rooms: "Rooms", msg: "Message", offers: "Offers by email",
     business: "Business", btype: "Business type", ox: "Ox", ox_kg: "Ox kg per delivery",
     goat: "Goat", goat_kg: "Goat kg per delivery", lamb: "Lamb", lamb_kg: "Lamb kg per delivery",
     cuts: "Cuts", freq: "How often", address: "Delivery address",
