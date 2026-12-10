@@ -123,8 +123,8 @@ function sendConfirmation_(data, fields, customerEmail, replyTo) {
   const T = am ? {
     subject: rooms ? "ሰላም ቪሌጅ፤ የክፍል ጥያቄዎ ደርሶናል" : meat ? "ሰላም ቪሌጅ፤ የሥጋ አቅርቦት ጥያቄዎ ደርሶናል" : "ሰላም ቪሌጅ፤ የዝግጅት ጥያቄዎ ደርሶናል",
     hello: "ጤና ይስጥልኝ " + name + "፣",
-    intro: meat ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ዋጋና የማድረሻ ዕቅድ ይዘን በቅርቡ እንደውልልዎታለን።" : rooms ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን። ክፍልዎ ሲረጋገጥ የቦታ ማስያዣ QR ኮድዎን በኢሜይል እንልክልዎታለን።" : "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ቦታውን ለማረጋገጥ በቅርቡ እንደውልልዎታለን።",
-    note: meat ? "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ትዕዛዙ የሚረጋገጠው በስልክ ስናረጋግጥልዎ ነው።" : "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ቦታ የሚያዘው በስልክ ስናረጋግጥልዎ ነው።",
+    intro: meat ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። ዋጋና የማድረሻ ዕቅድ ይዘን በቅርቡ እንደውልልዎታለን።" : rooms ? "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። እባክዎ ማረጋገጫችንን ይጠብቁ። ክፍልዎ ሲረጋገጥ የቦታ ማስያዣ QR ኮድዎን በኢሜይል እንልክልዎታለን።" : "ሰላም ቪሌጅን ስለመረጡ እናመሰግናለን። ጥያቄዎ ደርሶናል። እባክዎ ማረጋገጫችንን ይጠብቁ።",
+    note: meat ? "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ትዕዛዙ የሚረጋገጠው በስልክ ስናረጋግጥልዎ ነው።" : "ማሳሰቢያ፤ ይህ ኢሜይል ጥያቄዎ እንደደረሰን ብቻ ያሳያል። ቦታ የሚያዘው ማረጋገጫችንን ሲቀበሉ ነው።",
     details: "የላኩልን መረጃ",
     contact: "ለማንኛውም ጥያቄ ይደውሉልን፤ " + BUSINESS_PHONE,
     address: "ጊዮርጊስ፣ ከውቤ በረሃ አፓርትመንት አጠገብ፣ አዲስ አበባ",
@@ -132,8 +132,8 @@ function sendConfirmation_(data, fields, customerEmail, replyTo) {
   } : {
     subject: rooms ? "Selam Village: we received your room request" : meat ? "Selam Village: we received your meat supply request" : "Selam Village: we received your event request",
     hello: "Dear " + name + ",",
-    intro: meat ? "Thank you for choosing Selam Village. We have received your request and will call you shortly with a quote and a delivery plan." : rooms ? "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability. Once your room is confirmed, we will email you your booking QR code." : "Thank you for choosing Selam Village. We have received your request and will call you shortly to confirm availability.",
-    note: meat ? "Please note: this email confirms that we received your request. Your order is confirmed once we call you." : "Please note: this email confirms that we received your request. Your booking is confirmed once we call you.",
+    intro: meat ? "Thank you for choosing Selam Village. We have received your request and will call you shortly with a quote and a delivery plan." : rooms ? "Thank you for choosing Selam Village. We have received your request. Please wait for our confirmation. Once your room is confirmed, we will email you your booking QR code." : "Thank you for choosing Selam Village. We have received your request. Please wait for our confirmation.",
+    note: meat ? "Please note: this email confirms that we received your request. Your order is confirmed once we call you." : "Please note: this email confirms that we received your request. Your booking is confirmed only once you receive our confirmation.",
     details: "Your request",
     contact: "Questions? Call us on " + BUSINESS_PHONE,
     address: "Giorgis, next to Wube Berha Apartment, Addis Ababa",

@@ -67,8 +67,8 @@
     }
     if (b.status === "Pending") {
       box.innerHTML = `<span class="state wait">${both("Booking received", "ማስያዣዎ ደርሶናል")}</span><h2>${hello}</h2>
-        <p>${both("We'll call you shortly to confirm. Once your room is confirmed, your QR code is emailed to you and shown here.",
-          "ለማረጋገጥ በቅርቡ እንደውልልዎታለን። ክፍልዎ ሲረጋገጥ QR ኮድዎ በኢሜይል ይላክልዎታል፤ እዚህም ይታያል።")}</p><dl>${details}</dl>`;
+        <p>${both("Please wait for our confirmation. Once your room is confirmed, your QR code is emailed to you and shown here.",
+          "እባክዎ ማረጋገጫችንን ይጠብቁ። ክፍልዎ ሲረጋገጥ QR ኮድዎ በኢሜይል ይላክልዎታል፤ እዚህም ይታያል።")}</p><dl>${details}</dl>`;
       return;
     }
     box.innerHTML = `<span class="state bad">${both("This booking is cancelled", "ይህ ማስያዣ ተሰርዟል")}</span><h2>${hello}</h2>
