@@ -12,7 +12,7 @@ Website for **Selam Village**, a traditional Ethiopian restaurant and catering c
 
 ## Before going live — replace placeholders
 - A real modern hall photo at `images/modern-hall.jpg` and a room photo at `images/rooms.jpg` (see `images/README.md`)
-- The year Selam Butchery & Grocery 2 opened (story timeline shows "Expansion"), room amenities and the vegetarian dishes on the menu — confirm they match what Selam Village really offers
+- Room amenities and the vegetarian dishes on the menu — confirm they match what Selam Village really offers
 - Booking forms, visitor counts, the admin page and the editable menu → Google Sheet: follow `google-sheet/SETUP.md`, then paste the web-app URL into `config.js`
 - The email link in the footer of each page
 - Map pin: SELAM VILLAGE, plus code 2QR3+98W, Addis Ababa (9.040987, 38.753328); directions open https://maps.app.goo.gl/ej9dbjs5g9aEZ6Nj7

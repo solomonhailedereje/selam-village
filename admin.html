@@ -8,8 +8,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=202612051300">
+  <link rel="stylesheet" href="admin.css?v=202612091300">
   <link rel="icon" href="images/favicon.png?v=202611262330" type="image/png">
+  <link rel="manifest" href="admin.webmanifest">
+  <meta name="theme-color" content="#8a0303">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Selam Staff">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
 
@@ -25,6 +32,10 @@
     <button class="btn" type="submit">Sign in</button>
     <p class="msg" id="loginMsg" role="alert"></p>
     <p class="login-links"><button type="button" class="link" data-panel="forgotForm">Forgot your password?</button></p>
+    <div class="install-box" id="installBox" hidden>
+      <button type="button" class="btn btn-ghost" id="installBtn">📲 Install the app on this phone</button>
+      <p class="sub small" id="installIos" hidden>On iPhone: tap <b>Share</b> <span aria-hidden="true">⬆︎</span>, then <b>Add to Home Screen</b>.</p>
+    </div>
   </form>
 
   <!-- Forgot password: a link by email -->
@@ -46,8 +57,6 @@
     <label class="field"><span>User name (for signing in)</span><input name="user" maxlength="30" autocapitalize="off" spellcheck="false" autocomplete="username" required placeholder="e.g. lily.t"></label>
     <label class="field"><span>Email (for a forgotten password)</span><input name="email" type="email" maxlength="120" autocomplete="email" required></label>
     <label class="field"><span>Phone (optional)</span><input name="phone" type="tel" maxlength="20" autocomplete="tel"></label>
-    <label class="field"><span>Your job</span><select name="role"><option value="waiter">Waiter</option><option value="barista">Barista</option><option value="kitchen">Kitchen</option><option value="butcher">Butcher</option>
-        <option value="cashier">Cashier</option><option value="meatcashier">Butcher cashier</option><option value="reception">Reception</option><option value="rooms">Rooms coordinator</option><option value="inventory">Inventory (store)</option></select></label>
     <label class="field"><span>Password (at least 8 characters)</span><input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
     <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
     <button class="btn" type="submit">Register</button>
@@ -93,7 +102,7 @@
       <button type="button" data-view="finentry" data-roles="finance" data-group="finance">Enter figures</button>
       <button type="button" data-view="finreport" data-roles="finance owner" data-group="finance">Monthly finance report</button>
       <button type="button" data-view="expenses" data-roles="finance" data-group="finance">Expenses</button>
-      <button type="button" data-view="overview" data-admin data-group="reports">Website &amp; orders</button>
+      <button type="button" data-view="overview" data-admin data-group="reports">Visits &amp; online orders</button>
       <button type="button" data-view="depts" data-admin data-group="reports">Departments in detail</button>
       <button type="button" data-view="kpi" data-admin data-group="reports">Staff KPIs in detail</button>
       <button type="button" data-view="rooms" data-roles="manager reception rooms" data-group="work">Rooms <span class="badge" id="pendingBadge" hidden></span></button>
@@ -105,7 +114,7 @@
       <button type="button" data-view="counter" data-roles="meatcashier" data-group="work">Counter order</button>
       <button type="button" data-view="bulk" data-roles="meatcashier" data-group="work">Bulk sales <span class="badge" id="bulkDelBadge" hidden></span></button>
       <button type="button" data-view="bulkdebts" data-roles="meatcashier" data-group="work">Customer debts <span class="badge" id="bulkBadge" hidden></span></button>
-      <button type="button" data-view="orders" data-roles="manager reception butcher" data-group="work">Orders <span class="badge" id="newBadge" hidden></span></button>
+      <button type="button" data-view="orders" data-roles="owner manager reception butcher" data-group="work">Website requests <span class="badge" id="newBadge" hidden></span></button>
       <button type="button" data-view="stock" data-roles="manager barista kitchen" data-group="stock">Stock <span class="badge" id="lowBadge" hidden></span></button>
       <button type="button" data-view="store" data-roles="manager inventory" data-group="stock">Goods in the store <span class="badge" id="storeLowBadge" hidden></span></button>
       <button type="button" data-view="suporders" data-roles="inventory" data-group="stock">Orders to suppliers <span class="badge" id="poCount" hidden></span></button>
@@ -123,13 +132,16 @@
       <button type="button" data-view="settings" data-admin data-group="setup">Settings</button>
     </nav>
     <div class="add-wrap" id="addWrap" hidden>
-      <button type="button" class="btn add-btn" id="addBtn" aria-haspopup="true" aria-expanded="false">＋ <span>Roles</span></button>
-      <div class="nav-menu add-menu" id="addMenu" hidden></div>
+      <button type="button" class="btn add-btn" id="addBtn" aria-haspopup="true" aria-expanded="false">👁 <span>Roles</span></button>
+      <div class="nav-menu add-menu roles-menu" id="addMenu" hidden></div>
     </div>
     <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="am">አማ</button></div>
     <span class="who" id="who"></span>
     <button type="button" class="link" id="logout">Sign out</button>
   </header>
+  <!-- The admin looking at a role's screen (Roles button) -->
+  <div class="as-role" id="asRoleBar" hidden><span>👁 <b id="asRoleText"></b></span>
+    <span class="as-role-btns"><button type="button" class="btn btn-ghost btn-small" id="asRoleSwitch">Other role</button><button type="button" class="btn btn-small" id="asRoleBack">← Back to admin</button></span></div>
   <!-- Owner and finance officer: the screens not in the bottom bar (monthly pages) -->
   <div class="dock-more" id="dockMore" hidden>
     <div class="more-menu" id="moreMenu" hidden></div>
@@ -228,7 +240,7 @@
     <!-- Kitchen -->
     <section class="view" data-view="kitchen" hidden>
       <div class="bar">
-        <h2>Kitchen</h2>
+        <h2>Kitchen</h2><button type="button" class="btn btn-ghost ask-store">📦 Ask the store</button>
         <span class="live" id="kitchenLive"></span>
         <label class="check"><input type="checkbox" id="soundOn" checked> Sound for new orders</label>
         <button type="button" class="btn btn-ghost" id="soldOutBtn">Finished today</button>
@@ -556,6 +568,7 @@
             <div class="seg" id="posCats" role="group" aria-label="Category"></div>
             <input type="search" id="posSearch" class="search" placeholder="Search dishes" aria-label="Search dishes">
           </div>
+          <p class="warn-text small pos-noprice" id="posNoPrice" hidden></p>
           <div class="pos-items" id="posItems"><p class="none">Loading…</p></div>
         </div>
         <div class="card pos-basket">
@@ -576,7 +589,7 @@
 
     <!-- Bar (barista) -->
     <section class="view" data-view="bar" hidden>
-      <div class="bar"><h2>Bar</h2><span class="live" data-live></span></div>
+      <div class="bar"><h2>Bar</h2><span class="live" data-live></span><button type="button" class="btn ask-store">📦 Ask the store</button></div>
       <p class="warn" id="barLow" hidden></p>
       <div class="kboard two" id="barBoard"></div>
     </section>
@@ -625,7 +638,7 @@
 
     <!-- Store (warehouse): deliveries in, supplies out to the bar and kitchen (inventory; admin; owner and manager look) -->
     <section class="view" data-view="store" hidden>
-      <div class="bar"><h2>Goods in the store</h2></div>
+      <div class="bar"><h2>Goods in the store</h2><button type="button" class="btn btn-ghost store-alerts" hidden>🔔 Turn on alerts for new requests</button></div>
       <div>
         <p class="sub">What is in the store now. Items running low are at the top: order them from the supplier with one press.</p>
         <div class="card stock-alert" id="storeMissing" hidden></div>
@@ -652,7 +665,7 @@
 
     <!-- Requests from the kitchen and the bar (inventory; the manager looks) -->
     <section class="view" data-view="storereq" hidden>
-      <div class="bar"><h2>Kitchen &amp; bar requests</h2></div>
+      <div class="bar"><h2>Kitchen &amp; bar requests</h2><button type="button" class="btn btn-ghost store-alerts" hidden>🔔 Turn on alerts for new requests</button></div>
         <p class="sub">The kitchen and the bar ask for goods here. Press <b>Deliver</b> and enter what you hand over: it is taken out of the store automatically, and they confirm what arrived.</p>
         <div class="req-list" id="reqIncoming"></div>
     </section>
@@ -666,7 +679,7 @@
     <!-- Orders -->
     <section class="view" data-view="orders" hidden>
       <div class="bar">
-        <h2>Orders</h2>
+        <h2>Website requests</h2>
         <div class="seg" id="kindFilter" role="group" aria-label="Type">
           <button type="button" data-kind="" class="active">All</button>
           <button type="button" data-kind="Catering">Events &amp; catering</button>
@@ -677,13 +690,14 @@
         </select>
         <a class="link" id="sheetLink" target="_blank" rel="noopener" hidden>Open the Google Sheet ↗</a>
       </div>
+      <div class="web-sum" id="webSum" hidden></div>
       <div class="orders" id="orderList"></div>
     </section>
 
     <!-- Rooms -->
     <section class="view" data-view="rooms" hidden>
       <div class="bar">
-        <h2>Rooms</h2>
+        <h2 id="roomsTitle">Rooms</h2>
         <input type="search" id="resSearch" class="search" placeholder="Search name, phone, code or ID number" aria-label="Search reservations">
         <button type="button" class="btn btn-ghost" id="scanBtn">Scan QR code</button>
         <button type="button" class="btn" id="newResBtn">+ New reservation</button>
@@ -692,7 +706,12 @@
       <!-- Today at a glance: tap a card to see those guests -->
       <div class="today-cards" id="todayCards"></div>
       <div class="bar room-tabs">
+        <div class="seg" id="calSwitch" aria-label="Calendar" hidden>
+          <button type="button" data-cal="timeline" class="active">By room</button>
+          <button type="button" data-cal="month">Month</button>
+        </div>
         <div class="seg" id="roomTab" role="tablist" aria-label="View">
+          <button type="button" data-tab="apps">Online applications <span class="badge" id="appsBadge" hidden></span></button>
           <button type="button" data-tab="timeline" class="active">Calendar by room</button>
           <button type="button" data-tab="month">Month</button>
           <button type="button" data-tab="list">List</button>
@@ -717,11 +736,23 @@
         <div class="month" id="month"></div>
         <div class="day-detail" id="dayDetail"></div>
       </div>
+      <div id="appsCard" hidden>
+        <p class="sub apps-intro">Bookings guests made on the website. Open one, check the guest's details and ID document, tick every check, give each room a number, then approve. The guest gets the QR code by email.</p>
+        <div id="appsList"></div>
+      </div>
       <div id="listCard" hidden>
         <div class="chips" id="resChips" role="group" aria-label="Show"></div>
         <div class="res-list" id="resList"></div>
       </div>
     </section>
+    <!-- Rooms coordinator: the four things they do, at the bottom of the screen -->
+    <nav class="room-bar" id="roomBar" aria-label="Rooms" hidden>
+      <button type="button" data-rb="apps"><span class="rb-i" aria-hidden="true">📋</span><span>Applications</span><span class="badge" id="rbAppsBadge" hidden></span></button>
+      <button type="button" data-rb="cal"><span class="rb-i" aria-hidden="true">📅</span><span>Calendar</span></button>
+      <button type="button" data-rb="book"><span class="rb-i" aria-hidden="true">➕</span><span>Book a room</span></button>
+      <button type="button" data-rb="scan"><span class="rb-i" aria-hidden="true">📷</span><span>Scan QR</span></button>
+      <button type="button" data-rb="settings" data-admin hidden><span class="rb-i" aria-hidden="true">⚙️</span><span>Room settings</span></button>
+    </nav>
 
     <!-- Breakages: broken, spilled or spoiled; stock items come off the stock -->
     <section class="view" data-view="breaks" hidden>
@@ -948,16 +979,16 @@
         <label class="field wide"><span>Home address (city, country)</span><input name="Home address"></label>
         <label class="field"><span>Package</span>
           <select name="Stay type"><option>Night package</option><option>Day package</option></select></label>
-        <label class="field"><span>Room number(s)</span><input name="Room number" list="freeRooms" autocomplete="off" placeholder="e.g. 4"><datalist id="freeRooms"></datalist>
-          <small id="freeHint"></small></label>
+        <div class="field"><span>Room number(s)</span><input type="hidden" name="Room number"><div class="room-pick" id="roomPick"></div>
+          <small id="freeHint"></small></div>
         <label class="field"><span id="ciLabel">Check in *</span><input name="Check in" type="date" required></label>
         <label class="field night-only"><span>Check out *</span><input name="Check out" type="date" required></label>
-        <label class="field"><span>Guests</span><input name="Guests" type="number" min="1" value="1"></label>
+        <label class="field"><span>Guests</span><input name="Guests" type="number" min="1" max="20" value="1"><small>At most 2 guests per room</small></label>
         <label class="field"><span>Rooms</span><input name="Rooms" type="number" min="1" value="1"></label>
         <label class="field"><span>Price (ETB)</span><input name="Price" type="number" min="0" step="1"><small id="priceHint"></small></label>
-        <label class="field"><span>Payment</span>
-          <select name="Payment"><option>At the hotel</option><option>Cash</option><option>telebirr</option><option>Bank transfer</option><option>Free / complimentary</option></select></label>
-        <label class="field"><span>Paid (ETB)</span><input name="Paid" type="number" min="0" step="1"></label>
+        <label class="field"><span>Paid</span>
+          <select name="Payment"><option value="At the hotel">Not paid yet</option><option value="Cash">Cash</option><option value="telebirr">telebirr</option></select>
+          <small>Cash or telebirr: the full price is paid.</small></label>
         <label class="field"><span>Language for the email</span><select name="Language"><option>English</option><option>Amharic</option></select></label>
         <label class="field wide doc-field"><span id="docLabel">ID document (photo or PDF) *</span>
           <input name="doc" type="file" accept="image/*,application/pdf">
@@ -1067,7 +1098,8 @@
       <label class="field"><span>User name (for signing in)</span><input name="user" required autocapitalize="off" spellcheck="false"></label>
       <label class="field"><span>Email (for a forgotten password)</span><input name="email" type="email" maxlength="120" autocapitalize="off" spellcheck="false"></label>
       <label class="field"><span>Phone</span><input name="phone" type="tel" maxlength="20"></label>
-      <label class="field"><span>Role</span><select name="role"></select></label>
+      <label class="field"><span>Role</span><select name="role" required></select></label>
+      <p class="note-box small" id="staffNoRole" hidden>👤 No role: this person doesn't use the website. They are on the staff list only so their salary, income tax and pension are counted in the finance reports.</p>
       <p class="sub small" id="staffRoleHint" hidden>To change the job: <button type="button" class="link" data-goto="team">Team plan → Who does what</button></p>
       <div class="two-fields">
         <label class="field"><span>Monthly salary (ETB)</span><input name="salary" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 6000"></label>
@@ -1343,24 +1375,25 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="config.js?v=202612021900"></script>
-<script src="i18n.js?v=202612030700"></script>
+<script src="i18n.js?v=202612100000"></script>
 <script src="vendor/qrcode.js?v=1.4.4"></script>
 <script src="ethcal.js?v=202612050900"></script>
-<script src="admin-am.js?v=202612051200"></script>
-<script src="admin-i18n.js?v=202612030700"></script>
-<script src="admin-floor.js?v=202612042100"></script>
+<script src="admin-am.js?v=202612091300"></script>
+<script src="admin-i18n.js?v=202612100000"></script>
+<script src="admin-floor.js?v=202612100920"></script>
 <script src="admin-reviews.js?v=202612050900"></script>
-<script src="admin-store.js?v=202612041900"></script>
+<script src="admin-store.js?v=202612100910"></script>
 <script src="admin-offers.js?v=202612041930"></script>
-<script src="admin-breaks.js?v=202612040700"></script>
+<script src="admin-breaks.js?v=202612091240"></script>
 <script src="admin-dishes.js?v=202612040800"></script>
 <script src="admin-receipt.js?v=202612050900" defer></script>
-<script src="admin-finance.js?v=202612051100" defer></script>
+<script src="admin-charts.js?v=202612100500" defer></script>
+<script src="admin-finance.js?v=202612100500" defer></script>
 <script src="admin-salary.js?v=202612051100" defer></script>
 <script src="admin-po.js?v=202612050900" defer></script>
 <script src="admin-counter.js?v=202612042100" defer></script>
 <script src="admin-meat.js?v=202612051100"></script>
-<script src="admin-reports.js?v=202612050900"></script>
-<script src="admin.js?v=202612051200"></script>
+<script src="admin-reports.js?v=202612100500"></script>
+<script src="admin.js?v=202612091300"></script>
 </body>
 </html>

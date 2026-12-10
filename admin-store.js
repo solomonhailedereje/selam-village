@@ -48,11 +48,39 @@
       if (fresh.length) {
         const k = fresh[0], r = data.requests.find(x => x.id === k.slice(0, -1));
         A().beep();
+        if (k.endsWith("R")) storeAlert(r);
         A().toast(k.endsWith("R") ? `${L("New request from:")} ${L(DEPTS[r.dept])}`
           : k.endsWith("S") ? L("The store sent your items. Confirm what arrived.") : L("A request was refused or cancelled."), k.endsWith("C"));
       }
     }
     seen = new Set([...(seen || []), ...keys]);
+  }
+  // The inventory person: vibration and, with the page in the background, a phone or computer notification
+  let swReg = null;
+  function storeAlert(r) {
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch (_) {}
+    document.title = `🔔 ${L("New request")} · ${baseTitle}`;
+    if (!("Notification" in window) || Notification.permission !== "granted" || (!document.hidden && document.hasFocus())) return;
+    const title = `📦 ${L("New request from:")} ${L(DEPTS[r.dept])}`;
+    const opts = { body: r.lines.map(l => `${fmt(l.asked)}${l.unit ? " " + l.unit : ""} ${l.name}`).join("\n") + (r.note ? `\n${r.note}` : ""), tag: "selam-store", renotify: true, icon: "images/logo.png", vibrate: [400, 200, 400] };
+    try { if (swReg) swReg.showNotification(title, opts); else new Notification(title, opts); } catch (_) {}
+  }
+  const baseTitle = document.title;
+  addEventListener("focus", () => { document.title = baseTitle; });
+  function setupStoreAlerts() {
+    const btns = $$(".store-alerts");
+    if (!btns.length) return;
+    const btn = { set hidden(v) { btns.forEach(b => { b.hidden = v; }); }, set textContent(v) { btns.forEach(b => { b.textContent = v; }); }, set disabled(v) { btns.forEach(b => { b.disabled = v; }); },
+      set onclick(f) { btns.forEach(b => { b.onclick = f; }); } };
+    const ok = "Notification" in window, inv = role() === "inventory";
+    const paint = () => {
+      btn.hidden = !inv || !ok || Notification.permission === "granted";
+      btn.textContent = L(ok && Notification.permission === "denied" ? "Alerts are blocked in the browser settings" : "🔔 Turn on alerts for new requests");
+      btn.disabled = ok && Notification.permission === "denied";
+    };
+    if (inv && ok && "serviceWorker" in navigator) navigator.serviceWorker.register("admin-sw.js").then(x => { swReg = x; }).catch(() => {});
+    paint();
+    btn.onclick = async () => { try { await Notification.requestPermission(); } catch (_) {} paint(); if (Notification.permission === "granted") { A().toast(L("Alerts are on. Keep this page open (it can be in the background).")); A().beep(); } };
   }
   const lowShelf = s => s.active && s.lowAt !== "" && s.inStock <= s.lowAt;
   // How full: the bar's end is three times the warn level; the tick is the warn level. Red only together with the "low" word.
@@ -258,20 +286,35 @@
   // Request from the store (bar, kitchen)
   const reqForm = $("#reqForm");
   const deptItems = () => data.stock.filter(s => s.active && s.store === (myDept() || dept));
+  // A request row: an item of the bar's (or kitchen's) list, or "something else" written by hand
+  function reqRow(line) {
+    const div = itemRow(deptItems(), line), sel = div.querySelector("select");
+    sel.insertAdjacentHTML("beforeend", `<option value="__other">✏️ ${esc(L("Something else (write it)"))}</option>`);
+    const other = document.createElement("span"); other.className = "req-other"; other.hidden = true;
+    other.innerHTML = `<input data-oname maxlength="60" placeholder="${esc(L("What do you need?"))}" aria-label="${esc(L("What do you need?"))}"><input data-ounit maxlength="15" placeholder="${esc(L("Unit (kg, bottle…)"))}" aria-label="${esc(L("Unit"))}">`;
+    sel.after(other);
+    sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.querySelector("input").focus(); });
+    return div;
+  }
+  const readReqRows = () => [...$("#reqRows").children].map(r => {
+    const v = r.querySelector("select").value, qty = +String(r.querySelector("[data-qty]").value).replace(",", ".");
+    return v === "__other" ? { id: "", name: r.querySelector("[data-oname]").value.trim(), unit: r.querySelector("[data-ounit]").value.trim(), qty, other: true } : { id: v, qty };
+  }).filter(l => l.id || l.other || l.qty);
   function openRequest(lines) {
-    if (!deptItems().length) { A().toast(L("No stock items yet. The inventory person or the admin adds them."), true); return; }
     $("#reqRows").innerHTML = "";
-    (lines && lines.length ? lines : [null]).forEach(l => $("#reqRows").appendChild(itemRow(deptItems(), l)));
+    (lines && lines.length ? lines : [null]).forEach(l => $("#reqRows").appendChild(reqRow(l)));
     reqForm.elements.note.value = "";
     $("#reqMsg").textContent = "";
     $("#reqModal").showModal();
   }
-  $("#reqBtn").addEventListener("click", async () => { if (!data) await load(); openRequest(); });
-  $("#reqMore").addEventListener("click", () => $("#reqRows").appendChild(itemRow(deptItems())));
+  const askStore = async () => { if (!data) await load(); if (data) openRequest(); };
+  $("#reqBtn").addEventListener("click", askStore);
+  $$(".ask-store").forEach(b => b.addEventListener("click", askStore)); // also on the Bar and Kitchen screens
+  $("#reqMore").addEventListener("click", () => $("#reqRows").appendChild(reqRow()));
   reqForm.addEventListener("submit", async e => {
     e.preventDefault();
-    const lines = readRows($("#reqRows"));
-    if (!lines.length || lines.some(l => !l.id || !(l.qty > 0))) { $("#reqMsg").textContent = L("Choose the item and enter how many you need, on every row."); return; }
+    const lines = readReqRows();
+    if (!lines.length || lines.some(l => !(l.id || l.name) || !(l.qty > 0))) { $("#reqMsg").textContent = L("Choose the item (or write it) and enter how many you need, on every row."); return; }
     try {
       data = await A().api("requestStock", { lines, note: reqForm.elements.note.value.trim(), dept: myDept() || dept });
       $("#reqModal").close();
@@ -293,8 +336,8 @@
     $("#linesRows").innerHTML = r.lines.map(l => {
       const s = data.stock.find(x => x.id === l.id);
       const base = supply ? l.asked : l.given;
-      const def = supply && s ? Math.min(l.asked, Math.max(0, s.warehouse)) : l.given;
-      return `<tr data-id="${esc(l.id)}"><td translate="no">${esc(l.name)}${l.unit ? ` <span class="sub">${esc(l.unit)}</span>` : ""}${supply && s ? `<br><span class="sub">${L("In the store")}: ${fmt(s.warehouse)}</span>` : ""}</td>
+      const def = supply ? (s ? Math.min(l.asked, Math.max(0, s.warehouse)) : l.asked) : l.given; // a hand-written item: what was asked
+      return `<tr data-id="${esc(l.id)}" data-name="${esc(l.name)}"><td translate="no">${esc(l.name)}${l.unit ? ` <span class="sub">${esc(l.unit)}</span>` : ""}${supply && s ? `<br><span class="sub">${L("In the store")}: ${fmt(s.warehouse)}</span>` : ""}</td>
         <td class="num">${fmt(base)}</td><td class="num"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(def)}" class="qty-in"></td></tr>`;
     }).join("");
     $("#linesMsg").textContent = "";
@@ -302,7 +345,7 @@
   }
   $("#linesForm").addEventListener("submit", async e => {
     e.preventDefault();
-    const lines = $$("#linesRows tr").map(tr => ({ id: tr.dataset.id, qty: +String(tr.querySelector("input").value).replace(",", ".") || 0 }));
+    const lines = $$("#linesRows tr").map(tr => ({ id: tr.dataset.id, name: tr.dataset.name, qty: +String(tr.querySelector("input").value).replace(",", ".") || 0 }));
     try {
       data = await A().api(linesMode === "supply" ? "supplyRequest" : "receiveRequest", { id: linesReq.id, lines });
       $("#linesModal").close();
@@ -346,8 +389,9 @@
     if (!usesStock()) return;
     load(true);
     // The store, the bar and the kitchen keep an eye on requests; the others refresh while the page is open
+    setupStoreAlerts();
     timer = setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden && role() !== "inventory") return; // the store keeps listening in the background, for the alerts
       if (["inventory", "barista", "kitchen"].includes(role()) || view === "stock" || STORE_VIEWS.includes(view)) load(true);
     }, 30000);
   });

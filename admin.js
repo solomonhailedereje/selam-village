@@ -37,6 +37,7 @@
     ROLE_OFF: "The admin has switched off the screens for your role. Ask the admin if you need them.", BAD_ROLE: "Unknown role.",
     OWNER_CANCEL: "Only the admin can cancel after a booking or order has been confirmed. Ask the admin.",
     DOC_REQUIRED: "Please attach the guest's ID document (a photo or a PDF).",
+    TOO_MANY_GUESTS: "At most 2 guests can stay in one room. Add a room.",
     DOC_TOO_LARGE: "The ID document is too large. Use a photo, or a PDF under 5 MB.",
     TABLE_REQUIRED: "Enter the table number first.",
     EMPTY: "Nothing to send: add at least one dish.",
@@ -97,6 +98,9 @@
   const ROLE_NAMES = { admin: "Admin", owner: "Owner", inventory: "Inventory", reception: "Reception", rooms: "Rooms coordinator", kitchen: "Kitchen coordinator", butcher: "Butcher",
     waiter: "Waiter", barista: "Barista", cashier: "Cashier", meatcashier: "Butcher cashier", manager: "General manager", finance: "Finance officer" };
   const can = roles => !!session && (session.role === "admin" || roles.split(" ").includes(session.role));
+  // The admin can open any role's screen exactly as that role sees it (Roles button); viewAs is that role, null = the admin's own screen
+  let viewAs = null;
+  const asRole = () => viewAs || (session && session.role);
   // Interface language (admin-i18n.js): L("English text") gives the text in the language chosen on this device
   const I18N = window.AdminI18n || { lang: () => "en", L: x => x, setLang() {} };
   const L = I18N.L;
@@ -208,7 +212,7 @@
     const b = e.target.querySelector("[type=submit]");
     b.disabled = true;
     try {
-      await api("register", { name: f.name.value, user: f.user.value, email: f.email.value, phone: f.phone.value, role: f.role.value, password: f.password.value, website: f.website.value });
+      await api("register", { name: f.name.value, user: f.user.value, email: f.email.value, phone: f.phone.value, password: f.password.value, website: f.website.value });
       const user = f.user.value.trim().toLowerCase();
       e.target.reset();
       showPanel("loginForm");
@@ -260,6 +264,24 @@
     signOut();
   });
   // For admin-floor.js
+  // Install as an app: the service worker makes the page installable; Android/Chrome offer the button, iPhone gets the steps
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("admin-sw.js").catch(() => {});
+  (() => {
+    const box = $("#installBox"), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (!box || standalone) return;
+    let ask = null;
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent)) { box.hidden = false; $("#installBtn").hidden = true; $("#installIos").hidden = false; }
+    addEventListener("beforeinstallprompt", e => { e.preventDefault(); ask = e; box.hidden = false; });
+    $("#installBtn").addEventListener("click", async () => {
+      if (!ask) return;
+      ask.prompt();
+      const r = await ask.userChoice.catch(() => null);
+      ask = null;
+      if (r && r.outcome === "accepted") box.hidden = true;
+    });
+    addEventListener("appinstalled", () => { box.hidden = true; toast(L("Installed. Open “Selam Staff” from your home screen.")); });
+  })();
+
   window.SelamAdmin = { api, toast, esc, L, lang: () => I18N.lang(), session: () => session, can, isAdmin, beep: () => beep(), openView: n => openView(n), hbars, barChart, dayLabel,
     qrDataUrl: (t, px) => qrDataUrl(t, px), roleName: r => ROLE_NAMES[r] || r };
 
@@ -281,8 +303,10 @@
     $("#app").hidden = false;
     $("#who").innerHTML = `${esc(session.name)} · <span>${esc(session.title || L(ROLE_NAMES[session.role] || session.role))}</span>`;
     if (can("manager")) staffBadge();
+    viewAs = null; $("#asRoleBar").hidden = true;
     $$("[data-admin]").forEach(b => { b.hidden = !isAdmin(); });
     $$("[data-roles]").forEach(b => { b.hidden = !can(b.dataset.roles); });
+    if (isAdmin()) adminTabs();
     hideOff();
     // the admin may have turned screens on or off since the last sign-in
     if (!isAdmin()) api("me").then(d => {
@@ -296,18 +320,23 @@
     }).catch(() => {});
     // The owner and the general manager look, but do not change anything (and the manager gets no money from the server)
     document.body.classList.toggle("viewer", ["owner", "manager"].includes(session.role));
+    // The rooms coordinator gets a simple screen: four buttons at the bottom (Rooms → roomBar).
+    // The admin gets the same Rooms screen (plus Room settings), and keeps the menu for everything else.
+    document.body.classList.toggle("rc-only", session.role === "rooms");
+    rcFirst = true;
     document.body.classList.toggle("no-money", session.role === "manager");
     setupNav();
     const butcher = session.role === "butcher";
     // The butcher sees only meat supply requests: no type filter needed
     $("#kindFilter").hidden = butcher;
-    $(".view[data-view=orders] h2").textContent = L(butcher ? "Meat supply requests" : "Orders");
+    $(".view[data-view=orders] h2").textContent = L(butcher ? "Meat supply requests" : "Website requests");
     dispatchEvent(new CustomEvent("admin:start")); // admin-floor.js: waiters, stations, cashiers, stock
     const FIRST = { admin: "reports", owner: "reports", manager: "reports", finance: "finance", inventory: "store", kitchen: "kitchen", butcher: "butcher", waiter: "waiter", barista: "bar", cashier: "cashier", meatcashier: "cashier" };
     const firstView = FIRST[session.role] || "rooms", fb = $(`.views [data-view="${firstView}"]`);
     openView(fb && fb.hidden ? (($$(".views [data-view]").find(b => !b.hidden) || fb).dataset.view) : firstView);
     hideOff();
     if (isAdmin()) loadDashboard();
+    if (["manager", "owner"].includes(session.role)) { loadOrders(); clearInterval(foodTimer); foodTimer = setInterval(() => { if (!document.hidden) loadOrders(); }, 60000); }
     if (["waiter", "barista", "cashier", "meatcashier", "manager", "owner", "finance"].includes(session.role)) { $("#foodBadge").hidden = true; return; }
     if (butcher) {
       loadOrders();
@@ -339,8 +368,9 @@
   const DOCK = {
     owner: { main: ["reports", "meatorders", "meatbuy", "offers"] },
     finance: { main: ["finance", "expenses", "finbills", "finentry"], under: { finance: ["fintax", "findishes", "finstock", "fincosts", "finreport"] } },
+    meatcashier: { main: ["cashier", "counter", "bulk", "bulkdebts"] }, // butcher cashier: their 4 screens at the bottom, phone and computer
   };
-  const dockOf = () => (session && DOCK[session.role]) || null;
+  const dockOf = () => (session && DOCK[asRole()]) || null;
   const parentOf = name => { const d = dockOf(); return d && d.under ? Object.keys(d.under).find(k => d.under[k].includes(name)) || "" : ""; };
   const moreTabs = () => { const d = dockOf(); return d ? tabs().filter(b => !d.main.includes(b.dataset.view) && !parentOf(b.dataset.view)) : []; };
   function setupDock() {
@@ -374,7 +404,9 @@
   addEventListener("admin:stop", () => { document.body.classList.remove("dock", "dock-has-more"); $("#dockMore").hidden = true; });
   // Most staff have two to five screens: plain tabs (at the bottom on a phone). Only the manager and admin need the grouped menu.
   function setupNav() {
+    document.body.classList.toggle("admin-home", isAdmin() && !viewAs);
     if (setupDock()) {
+      document.body.classList.remove("tabbar");
       $(".views").hidden = false;
       document.body.classList.remove("tabbar");
       $("#navWrap").hidden = true;
@@ -382,43 +414,62 @@
       paintAddMenu();
       return;
     }
-    const n = tabs().length, menuMode = n > 5;
+    const home = isAdmin() && !viewAs; // the admin's own screen: overview tabs + ☰ Customize
+    const n = tabs().length, menuMode = !home && n > 5;
     $(".views").hidden = n <= 1 || menuMode;
-    document.body.classList.toggle("tabbar", n > 1 && !menuMode);
-    $("#navWrap").hidden = !menuMode;
+    document.body.classList.toggle("tabbar", n > 1 && !menuMode && !home);
+    document.body.classList.toggle("admin-home", home); // the report pages: a plain row under the header, never hidden
+    $("#navWrap").hidden = !(menuMode || home);
+    $("#navWrap").classList.toggle("custom", home);
+    if (home) $("#navCurrent").textContent = L("Customize");
     $("#navMenu").hidden = true;
     paintAddMenu();
   }
 
-  /* ---- "＋": straight to the screen of the role that does the work (no form opened first) ---- */
-  const ADDS = [
-    { label: "Bookings", who: "Rooms coordinator", icon: "🛏", view: "rooms" },
-    { label: "Kitchen", who: "Kitchen coordinator", icon: "🍳", view: "kitchen" },
-    { label: "Take orders", who: "Waiter", icon: "📝", view: "waiter" },
-    { label: "Bar", who: "Barista", icon: "🍹", view: "bar" },
-    { label: "Butcher counter", who: "Butcher", icon: "🥩", view: "butcher" },
-    { label: "Cashier", who: "Cashier", icon: "💵", view: "cashier" },
-    { label: "Counter order", who: "Butcher cashier", icon: "🔪", view: "counter" },
-    { label: "Goods in the store", who: "Inventory", icon: "🏬", view: "store" },
-    { label: "Finance reports", who: "Finance officer", icon: "💼", view: "finance" },
-    { label: "Staff", who: "General manager", icon: "👥", view: "staff" },
-    { label: "Holidays", who: "General manager", icon: "🌴", view: "leave" },
-    { label: "Dishes", who: "General manager", icon: "🍽", view: "dishes" },
+  /* ---- Roles: the admin opens any role's screen, the same one that role sees (same tabs, same bottom bar) ---- */
+  const ROLE_PANEL = [
+    ["owner", "👑", "Reports, meat orders, salaries"], ["manager", "🧭", "Every department, information and changes"], ["finance", "💼", "Finance reports, costs, taxes"],
+    ["reception", "🛎", "Bookings, kitchen, website orders"], ["rooms", "🛏", "Applications, calendar, book a room, QR"], ["kitchen", "🍳", "Food to cook, stock"],
+    ["waiter", "📝", "Take orders at the tables"], ["barista", "🍹", "Drinks to make, stock"], ["cashier", "💵", "Bills and payments"],
+    ["butcher", "🥩", "Meat to cut, meat supply requests"], ["meatcashier", "🔪", "Counter sales, bulk sales, debts"], ["inventory", "🏬", "Store, requests, suppliers"],
   ];
-  const addsForMe = () => (!session || !isAdmin() ? [] : ADDS.filter(a => $(`.views button[data-view="${a.view}"]`)));
+  // the admin's own screen: the overview pages as tabs; the settings are in ☰ Customize
+  const ADMIN_HOME = ["reports", "orders", "overview", "depts", "kpi"];
+  const adminTabs = () => $$(".views button").forEach(b => { b.hidden = !ADMIN_HOME.includes(b.dataset.view); });
+  const viewsOfRole = r => $$(".views button[data-roles]").filter(b => b.dataset.roles.split(" ").includes(r));
+  const FIRST_VIEW = { admin: "reports", owner: "reports", manager: "reports", finance: "finance", inventory: "store", kitchen: "kitchen", butcher: "butcher", waiter: "waiter", barista: "bar", cashier: "cashier", meatcashier: "cashier", reception: "rooms", rooms: "rooms" };
   function paintAddMenu() {
-    const list = addsForMe();
-    $("#addWrap").hidden = !list.length;
+    $("#addWrap").hidden = !(session && isAdmin());
     $("#addMenu").hidden = true;
-    $("#addMenu").innerHTML = list.map((a, i) => `<button type="button" data-add="${i}"><span><span aria-hidden="true">${a.icon}</span> ${esc(L(a.label))} <small class="add-who">${esc(L(a.who))}</small></span></button>`).join("");
-    $$("#addMenu [data-add]").forEach(b => b.addEventListener("click", () => quickAdd(list[+b.dataset.add])));
+    if (!isAdmin()) return;
+    $("#addMenu").innerHTML = `<p class="roles-head">${esc(L("Open the screen of a role, exactly as they see it"))}</p>
+      <button type="button" data-as=""${viewAs ? "" : ' class="on"'}><span class="ri" aria-hidden="true">🛡</span><span><b>${esc(L("Admin"))}</b><small>${esc(L("Your own screen: overview and ☰ Customize"))}</small></span></button>` +
+      ROLE_PANEL.map(([r, icon, what]) => `<button type="button" data-as="${r}"${viewAs === r ? ' class="on"' : ""}><span class="ri" aria-hidden="true">${icon}</span><span><b>${esc(L(ROLE_NAMES[r]))}</b><small>${esc(L(what))}</small></span></button>`).join("");
+    $$("#addMenu [data-as]").forEach(b => b.addEventListener("click", () => { $("#addMenu").hidden = true; $("#addBtn").setAttribute("aria-expanded", "false"); viewRole(b.dataset.as || null); }));
   }
-  function quickAdd(a) {
-    $("#addMenu").hidden = true;
-    $("#addBtn").setAttribute("aria-expanded", "false");
-    openView(a.view);
+  function viewRole(r) {
+    if (!isAdmin()) return;
+    viewAs = r || null;
+    closeNav();
+    if (viewAs) { const mine = new Set(viewsOfRole(viewAs)); $$(".views button").forEach(b => { b.hidden = !mine.has(b); }); }
+    else adminTabs();
+    const as = asRole();
+    document.body.classList.toggle("viewer", ["owner", "manager"].includes(as));
+    document.body.classList.toggle("no-money", as === "manager");
+    document.body.classList.toggle("rc-only", as === "rooms");
+    $("#kindFilter").hidden = as === "butcher";
+    $(".view[data-view=orders] h2").textContent = L(as === "butcher" ? "Meat supply requests" : "Website requests");
+    rcFirst = true;
+    $("#asRoleBar").hidden = !viewAs;
+    if (viewAs) $("#asRoleText").textContent = `${L("You are seeing the screen of")}: ${L(ROLE_NAMES[viewAs])}`;
+    $("#who").innerHTML = `${esc(session.name)} · <span>${esc(viewAs ? `${L("Admin")} → ${L(ROLE_NAMES[viewAs])}` : session.title || L(ROLE_NAMES[session.role]))}</span>`;
+    setupNav();
+    const first = FIRST_VIEW[as] || "reports", fb = $(`.views [data-view="${first}"]`);
+    openView(fb && !fb.hidden ? first : ((tabs()[0] || {}).dataset || {}).view || "reports");
     scrollTo(0, 0);
   }
+  $("#asRoleBack").addEventListener("click", () => viewRole(null));
+  $("#asRoleSwitch").addEventListener("click", e => { e.stopPropagation(); paintAddMenu(); $("#addMenu").hidden = false; $("#addBtn").setAttribute("aria-expanded", "true"); scrollTo(0, 0); });
   $("#addBtn").addEventListener("click", e => {
     e.stopPropagation();
     const open = $("#addMenu").hidden;
@@ -438,18 +489,177 @@
       const badge = b.querySelector(".badge");
       return `<button type="button" data-go="${b.dataset.view}" class="${b.classList.contains("active") ? "active" : ""}"><span><span class="mi" aria-hidden="true">${b.dataset.icon || ""}</span> ${esc(label(b))}</span>${badge && !badge.hidden ? ` <span class="badge">${esc(badge.textContent)}</span>` : ""}</button>`;
     };
-    const all = tabs(), mgr = session && session.role === "manager";
+    if (isAdmin() && !viewAs) { paintCustom(); return; }
+    const all = tabs(), mgr = asRole() === "manager";
     const groups = list => GROUPS.map(([g, name, icon]) => {
       const l = list.filter(b => (b.dataset.group || "work") === g);
       return l.length ? `<div class="nav-group"><h4><span aria-hidden="true">${icon}</span> ${esc(L(name))}</h4>${l.map(item).join("")}</div>` : "";
     }).join("");
     // The general manager: the pages where they make changes, apart from the pages that only inform
-    $("#navMenu").classList.toggle("split", !!mgr);
+    $("#navMenu").classList.remove("split"); $("#navMenu").classList.add("nav2");
+    paintNav2(all); return; // the general manager: the same sections as the admin's menu (pages they can only look at say so at the top)
     $("#navMenu").innerHTML = !mgr ? groups(all) :
       `<div class="nav-part nav-edit"><h3>✏️ ${esc(L("Make changes"))}</h3><div class="nav-group">${MANAGER_EDITS.map(v => all.find(b => b.dataset.view === v)).filter(Boolean).map(item).join("")}</div></div>` +
       `<div class="nav-part nav-look"><h3>👀 ${esc(L("Information only"))}</h3>${groups(all.filter(b => !MANAGER_EDITS.includes(b.dataset.view)))}</div>`;
     $$("#navMenu [data-go]").forEach(x => x.addEventListener("click", () => { closeNav(); openView(x.dataset.go); }));
   }
+  /* ---- The admin's menu: a few big sections, each with small groups and a line on what every page is for ---- */
+  const NAV_SECTIONS = [
+    { k: "overview", icon: "📊", name: "Overview", desc: "How the business is doing, website requests", subs: [["Reports", ["reports", "overview", "depts", "kpi"]], ["From the website", ["orders"]]] },
+    { k: "guests", icon: "🛏", name: "Rooms & guests", desc: "Bookings, online applications, reviews and offers", subs: [["Rooms", ["rooms"]], ["Guests", ["reviews", "offers"]]] },
+    { k: "restaurant", icon: "🍽", name: "Restaurant", desc: "Orders, kitchen, bar and cashier", subs: [["Take and serve", ["waiter", "kitchen", "bar"]], ["Payment", ["cashier"]]] },
+    { k: "butchery", icon: "🥩", name: "Butchery", desc: "Meat counter, bulk sales and buying meat", subs: [["Sell", ["butcher", "counter", "bulk", "bulkdebts"]], ["Plan and buy", ["meatorders", "meatbuy"]]] },
+    { k: "stock", icon: "📦", name: "Stock & store", desc: "What is in stock, requests and suppliers", subs: [["In stock", ["stock", "store", "breaks"]], ["Requests and buying", ["storereq", "suporders", "storelog"]]] },
+    { k: "money", icon: "💼", name: "Money", desc: "Finance reports, costs, bills and taxes", subs: [["Reports", ["finance", "finreport", "findishes"]], ["Costs and bills", ["expenses", "fincosts", "finbills", "finentry"]], ["Checks and taxes", ["finstock", "fintax"]]] },
+    { k: "team", icon: "👥", name: "Team", desc: "Staff, work plan, holidays and salaries", subs: [["People", ["staff", "team", "leave"]], ["Pay", ["salaries"]]] },
+    { k: "setup", icon: "⚙️", name: "Menu & settings", desc: "Dishes, website, rooms, tables and settings", subs: [["Menu and website", ["dishes", "menu"]], ["Settings", ["tables", "settings"]]] },
+  ];
+  const NAV_DESC = {
+    reports: "Sales, guests and what needs you today", overview: "Website visits and online orders", depts: "Each department's numbers", kpi: "How each staff member is doing",
+    rooms: "Online applications, calendar, bookings and check-in", reviews: "What guests wrote; show or hide them", offers: "Special offers for clients",
+    waiter: "Take orders at the tables", orders: "Catering, events and meat supply requests from the website", kitchen: "Food orders to cook", bar: "Drinks to make", cashier: "Bills and payments at the tables",
+    butcher: "Meat to cut at the counter", counter: "Sell meat at the counter", bulk: "Big meat orders for hotels and shops", bulkdebts: "Who still owes for meat",
+    meatorders: "Planned bulk meat orders", meatbuy: "Animals and meat bought",
+    stock: "Drinks and food in the kitchen and bar", store: "Goods kept in the store", breaks: "Broken or lost items",
+    storereq: "What the kitchen and bar asked for", suporders: "Orders sent to suppliers", storelog: "Everything that came in or went out",
+    finance: "Profit, income and costs", finreport: "The report for the month", findishes: "Which dishes earn the most",
+    expenses: "Record a cost", fincosts: "Every cost in one list", finbills: "Bills to pay and money owed to you", finentry: "Enter monthly figures",
+    finstock: "Count the stock and compare", fintax: "VAT, pension and other taxes",
+    staff: "Staff accounts, roles and passwords", team: "Who works where and when", leave: "Days off and holidays", salaries: "Pay each month",
+    dishes: "Dishes, prices and recipes", menu: "The website menu and its photos", tables: "Room numbers and restaurant tables", settings: "Payments, prices on the website and more",
+  };
+  let navCat = null, navRecent = [];
+  try { navRecent = JSON.parse(localStorage.getItem("selam-nav-recent") || "[]"); } catch (_) {}
+  addEventListener("admin:view", e => {
+    navRecent = [e.detail, ...navRecent.filter(v => v !== e.detail)].slice(0, 4);
+    try { localStorage.setItem("selam-nav-recent", JSON.stringify(navRecent)); } catch (_) {}
+  });
+  function paintNav2(all) {
+    const byView = v => all.find(b => b.dataset.view === v);
+    const known = new Set(NAV_SECTIONS.flatMap(c => c.subs.flatMap(([, vs]) => vs)));
+    const rest = all.filter(b => !known.has(b.dataset.view)).map(b => b.dataset.view); // never lose a page
+    const cats = NAV_SECTIONS.map(c => ({ ...c, subs: c.subs.map(([n, vs]) => [n, vs.filter(byView)]).filter(([, vs]) => vs.length) }))
+      .concat(rest.length ? [{ k: "other", icon: "•", name: "Other", desc: "More pages", subs: [["", rest]] }] : []).filter(c => c.subs.length);
+    const badgeOf = v => { const x = byView(v) && byView(v).querySelector(".badge"); return x && !x.hidden ? +x.textContent || 1 : 0; };
+    const views = c => c.subs.flatMap(([, vs]) => vs);
+    const active = (all.find(b => b.classList.contains("active")) || {}).dataset || {};
+    if (!navCat || !cats.some(c => c.k === navCat)) navCat = (cats.find(c => views(c).includes(active.view)) || cats[0]).k;
+    const item = v => { const b = byView(v), n = badgeOf(v);
+      return `<button type="button" class="nav2-item${v === active.view ? " active" : ""}" data-go="${v}"><span class="mi" aria-hidden="true">${b.dataset.icon || ""}</span>
+        <span class="nav2-t"><b>${esc(label(b))}</b><small>${esc(L(NAV_DESC[v] || ""))}</small></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`; };
+    const recent = navRecent.filter(byView);
+    $("#navMenu").innerHTML = `<div class="nav2-top"><input type="search" class="nav2-search" placeholder="${esc(L("Find a page…"))}" aria-label="${esc(L("Find a page…"))}">
+        ${recent.length ? `<div class="nav2-recent"><span>${L("Recent")}:</span>${recent.map(v => `<button type="button" data-go="${v}">${byView(v).dataset.icon || ""} ${esc(label(byView(v)))}</button>`).join("")}</div>` : ""}</div>
+      <div class="nav2-body"><div class="nav2-cats">${cats.map(c => { const n = views(c).reduce((a, v) => a + badgeOf(v), 0);
+        return `<button type="button" class="nav2-cat${c.k === navCat ? " on" : ""}" data-cat="${c.k}"><span class="nav2-ci" aria-hidden="true">${c.icon}</span>
+          <span class="nav2-t"><b>${esc(L(c.name))}</b><small>${esc(L(c.desc))}</small></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`; }).join("")}</div>
+      <div class="nav2-items"></div></div>`;
+    const menu = $("#navMenu"), pane = menu.querySelector(".nav2-items");
+    const showCat = (k, open) => {
+      navCat = k; const c = cats.find(x => x.k === k);
+      menu.querySelectorAll(".nav2-cat").forEach(b => b.classList.toggle("on", b.dataset.cat === k));
+      pane.innerHTML = `<button type="button" class="nav2-back" data-back>← ${L("All sections")}</button><h3>${c.icon} ${esc(L(c.name))}</h3>` +
+        c.subs.map(([n, vs]) => `<div class="nav2-sub">${n ? `<h4>${esc(L(n))}</h4>` : ""}${vs.map(item).join("")}</div>`).join("");
+      if (open) menu.classList.add("nav2-open");
+      bindGo();
+    };
+    const bindGo = () => {
+      menu.querySelectorAll("[data-go]").forEach(x => { x.onclick = () => { closeNav(); openView(x.dataset.go); }; });
+      menu.querySelectorAll("[data-back]").forEach(x => { x.onclick = e => { e.stopPropagation(); menu.classList.remove("nav2-open"); }; });
+    };
+    menu.classList.remove("nav2-open");
+    menu.querySelectorAll(".nav2-cat").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); showCat(b.dataset.cat, true); }));
+    const search = menu.querySelector(".nav2-search");
+    search.addEventListener("click", e => e.stopPropagation());
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      if (!q) { menu.classList.remove("nav2-open"); showCat(navCat, false); return; }
+      const hits = all.filter(b => (label(b) + " " + L(NAV_DESC[b.dataset.view] || "") + " " + (NAV_DESC[b.dataset.view] || "")).toLowerCase().includes(q)).map(b => b.dataset.view);
+      pane.innerHTML = `<button type="button" class="nav2-back" data-back>← ${L("All sections")}</button><h3>🔎 ${esc(L("Found"))} (${hits.length})</h3>` +
+        (hits.length ? `<div class="nav2-sub">${hits.map(item).join("")}</div>` : `<p class="none">${L("No page with that name.")}</p>`);
+      menu.classList.add("nav2-open"); bindGo();
+    });
+    showCat(navCat, false);
+    setTimeout(() => { if (matchMedia("(min-width: 801px)").matches) search.focus(); }, 30);
+  }
+
+  /* ---- ☰ Customize (admin): only what the admin sets up, by area. The work screens themselves are under Roles. ---- */
+  const CUSTOM = [
+    { k: "rooms", icon: "🛏", name: "Rooms", desc: "Prices, rooms in service, times", items: [
+      { icon: "💲", name: "Room prices, rooms in service, check-in times", desc: "The prices the rooms coordinator picks from", run: () => openRoomSettings() },
+      { icon: "🔢", name: "Room names and codes", desc: "The rooms listed for bookings", view: "tables", card: "#layoutRows" },
+      { icon: "👁", name: "Room prices on the website", desc: "Show or hide them", view: "settings", card: "#roomPriceCard" } ] },
+    { k: "restaurant", icon: "🍽", name: "Restaurant & bar", desc: "Dishes, tables, online orders", items: [
+      { icon: "🍲", name: "Dishes, prices and recipes", desc: "What the waiters and the kitchen see", view: "dishes" },
+      { icon: "🪑", name: "Tables", desc: "The tables the waiters pick", view: "tables" },
+      { icon: "🛵", name: "Online food orders", desc: "On or off, hours, fasting days", view: "settings", card: "#foodCard" },
+      { icon: "👁", name: "Menu prices on the website", desc: "Show or hide them", view: "settings", card: "#menuPriceCard" } ] },
+    { k: "website", icon: "🌐", name: "Website", desc: "Menu, photos, offers, reviews, payment", items: [
+      { icon: "📷", name: "Website menu & photos", desc: "What guests see on the menu page", view: "menu" },
+      { icon: "🎁", name: "Offers to clients", desc: "Special offers", view: "offers" },
+      { icon: "⭐", name: "Reviews", desc: "Show or hide what guests wrote", view: "reviews" },
+      { icon: "📱", name: "Online payment with telebirr", desc: "On or off, and the connection", view: "settings", card: ["#payCard", "#tbForm"] } ] },
+    { k: "team", icon: "👥", name: "Staff & roles", desc: "Accounts, screens of each role", items: [
+      { icon: "🔑", name: "Staff accounts and passwords", desc: "Add people, give them a role, new roles", view: "staff" },
+      { icon: "🧩", name: "Screens for each role", desc: "Turn a role's screens on or off", view: "settings", card: "#roleScreens" },
+      { icon: "🧭", name: "What the general manager can use", desc: "Turn parts on or off", view: "settings", card: "#gmForm" } ] },
+    { k: "company", icon: "🏢", name: "Company", desc: "Name, TIN and VAT on receipts", items: [
+      { icon: "🧾", name: "Company details on bills and receipts", desc: "Name, TIN, VAT number, address", view: "settings", card: "#companyForm" } ] },
+  ];
+  let customCat = "rooms", focused = [];
+  async function openRoomSettings() {
+    if (!roomInfo) { try { await loadRes(); } catch (_) {} }
+    if (roomInfo) $("#roomSettingsBtn").click(); else toast(L("Something went wrong."), true);
+  }
+  // Show only the part of a settings page the admin picked (the rest comes back with "Show all")
+  function unfocusCard() { focused.forEach(x => { x.hidden = false; }); focused = []; $$(".focus-all").forEach(x => x.remove()); }
+  function focusCard(view, sels) {
+    const v = $(`.view[data-view="${view}"]`), targets = [].concat(sels).map(q => $(q)).filter(Boolean);
+    if (!v || !targets.length) return;
+    const keep = new Set();
+    targets.forEach(t => { for (let x = t; x && x !== v; x = x.parentElement) keep.add(x); });
+    const walk = el => [...el.children].forEach(c => {
+      if (keep.has(c)) { if (!targets.includes(c)) walk(c); return; }
+      if (el === v && c.classList.contains("bar")) return;
+      if (!c.hidden) { c.hidden = true; focused.push(c); }
+    });
+    walk(v);
+    const back = document.createElement("p"); back.className = "focus-all";
+    back.innerHTML = `<button type="button" class="link">${esc(L("Show all settings on this page"))}</button>`;
+    back.querySelector("button").onclick = unfocusCard;
+    v.append(back);
+  }
+  function runCustom(it) {
+    closeNav();
+    if (it.run) { it.run(); return; }
+    openView(it.view);
+    $("#navCurrent").textContent = `${L("Customize")} · ${L(it.name)}`;
+    if (it.card) focusCard(it.view, it.card);
+    const t = it.card && $([].concat(it.card)[0]);
+    (t || $(`.view[data-view="${it.view}"]`)).scrollIntoView({ block: "start" });
+    if (t && it.view === "tables") { const blk = t.closest(".card") || t; blk.classList.add("flash"); setTimeout(() => blk.classList.remove("flash"), 1600); }
+  }
+  function paintCustom() {
+    const menu = $("#navMenu");
+    menu.classList.remove("split"); menu.classList.add("nav2");
+    const item = (it, i, k) => `<button type="button" class="nav2-item" data-ci="${k}:${i}"><span class="mi" aria-hidden="true">${it.icon}</span><span class="nav2-t"><b>${esc(L(it.name))}</b><small>${esc(L(it.desc))}</small></span></button>`;
+    menu.innerHTML = `<div class="nav2-top"><p class="nav2-note">⚙️ ${esc(L("Customize: what you set up for each area. The work screens of every role are under the Roles button."))}</p></div>
+      <div class="nav2-body"><div class="nav2-cats">${CUSTOM.map(c => `<button type="button" class="nav2-cat${c.k === customCat ? " on" : ""}" data-cat="${c.k}"><span class="nav2-ci" aria-hidden="true">${c.icon}</span>
+        <span class="nav2-t"><b>${esc(L(c.name))}</b><small>${esc(L(c.desc))}</small></span></button>`).join("")}</div><div class="nav2-items"></div></div>`;
+    const pane = menu.querySelector(".nav2-items");
+    const show = (k, open) => {
+      customCat = k; const c = CUSTOM.find(x => x.k === k);
+      menu.querySelectorAll(".nav2-cat").forEach(b => b.classList.toggle("on", b.dataset.cat === k));
+      pane.innerHTML = `<button type="button" class="nav2-back" data-back>← ${L("All areas")}</button><h3>${c.icon} ${esc(L(c.name))}</h3><div class="nav2-sub">${c.items.map((it, i) => item(it, i, k)).join("")}</div>`;
+      pane.querySelectorAll("[data-ci]").forEach(b => { b.onclick = () => { const [ck, i] = b.dataset.ci.split(":"); runCustom(CUSTOM.find(x => x.k === ck).items[+i]); }; });
+      pane.querySelector("[data-back]").onclick = e => { e.stopPropagation(); menu.classList.remove("nav2-open"); };
+      if (open) menu.classList.add("nav2-open");
+    };
+    menu.classList.remove("nav2-open");
+    menu.querySelectorAll(".nav2-cat").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); show(b.dataset.cat, true); }));
+    show(customCat, false);
+  }
+
   const closeNav = () => { $("#navMenu").hidden = true; $("#navBtn").setAttribute("aria-expanded", "false"); };
   $("#navBtn").addEventListener("click", e => {
     e.stopPropagation();
@@ -461,32 +671,38 @@
   document.addEventListener("click", e => { if (!$("#navWrap").contains(e.target)) closeNav(); });
   addEventListener("keydown", e => { if (e.key === "Escape") closeNav(); });
   // a dot on the Sections button when something is waiting somewhere
-  setInterval(() => { if (session && !$("#navWrap").hidden) $("#navDot").hidden = !tabs().some(b => { const x = b.querySelector(".badge"); return x && !x.hidden; }); }, 2000);
+  setInterval(() => { if (session && !$("#navWrap").hidden) $("#navDot").hidden = (isAdmin() && !viewAs) || !tabs().some(b => { const x = b.querySelector(".badge"); return x && !x.hidden; }); }, 2000);
 
   // A clear "information only" line on the pages the general manager cannot change
   function lookOnly(name) {
     const v = $(`.view[data-view="${name}"]`);
     if (!v) return;
     let p = v.querySelector(":scope > .look-only");
-    const show = session && session.role === "manager" && !MANAGER_EDITS.includes(name);
+    const show = session && asRole() === "manager" && !MANAGER_EDITS.includes(name);
     if (show && !p) { p = document.createElement("p"); p.className = "look-only"; v.prepend(p); }
     if (p) { p.hidden = !show; p.textContent = `👀 ${L("Information only: you can look here; changes are made by the staff of this area.")}`; }
   }
   function openView(name) {
+    dispatchEvent(new CustomEvent("admin:view", { detail: name }));
     const parent = parentOf(name);
     $$(".views button").forEach(x => x.classList.toggle("active", x.dataset.view === name || x.dataset.view === parent));
     $("#moreBtn").classList.toggle("active", moreTabs().some(b => b.dataset.view === name));
     const tab = $(`.views button[data-view="${name}"]`);
-    if (tab) $("#navCurrent").textContent = label(tab);
+    if (tab && !(isAdmin() && !viewAs)) $("#navCurrent").textContent = label(tab);
+    unfocusCard();
     $$(".view").forEach(v => { v.hidden = v.dataset.view !== name; });
     lookOnly(name);
     if (name === "overview") drawCharts();
     if (name === "menu" && !menu) loadMenu();
     if (name === "staff" || name === "team") loadStaff();
     if (name === "rooms") loadRes();
+    const rc = !!session && name === "rooms" && (asRole() === "rooms" || (isAdmin() && !viewAs));
+    document.body.classList.toggle("rc", rc);
+    $("#roomBar").hidden = !rc;
+    if (rc && rcFirst) { rcFirst = false; setRoomTab("apps"); }
     if (name === "kitchen") loadFood();
     if (name === "settings") loadPayment();
-    if (name === "orders" && session && ["manager", "owner"].includes(session.role)) loadOrders();
+    if (name === "orders" && session && ["manager", "owner", "admin"].includes(session.role)) loadOrders();
     dispatchEvent(new CustomEvent("admin:view", { detail: name }));
   }
   $$(".views button").forEach(b => b.addEventListener("click", () => openView(b.dataset.view)));
@@ -687,6 +903,20 @@
   }));
   $("#statusFilter").addEventListener("change", e => { statusFilter = e.target.value; renderOrders(); });
 
+  let ordersSeen = null;
+  // The top of Website requests: how many of each kind wait, with the room applications (they are handled on Rooms)
+  function webSummary(roomApps) {
+    const box = $("#webSum");
+    if (!box || session.role === "butcher") { if (box) box.hidden = true; return; }
+    const n = kind => (orders.find(s => s.kind === kind) || { rows: [] }).rows.filter(r => (r.values.Status || "New") === "New").length;
+    const canRooms = !!$('.views [data-view="rooms"]') && (isAdmin() || can("manager reception rooms"));
+    const card = (icon, label, v, attr) => `<button type="button" class="web-card${v ? " has" : ""}" ${attr}><span aria-hidden="true">${icon}</span><b>${v}</b><span>${esc(L(label))}</span></button>`;
+    box.hidden = false;
+    box.innerHTML = card("🛏", "Room bookings to check", roomApps, canRooms ? 'data-go="rooms"' : "disabled") +
+      card("🎉", "New event & catering requests", n("Catering"), 'data-k="Catering"') + card("🥩", "New meat supply requests", n("Meat"), 'data-k="Meat"');
+    box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { if (isAdmin() && !viewAs) viewRole("rooms"); else { openView("rooms"); setRoomTab("apps"); } });
+    box.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const x = $(`#kindFilter [data-kind="${b.dataset.k}"]`); if (x) x.click(); });
+  }
   async function loadOrders() {
     if (!orders.length) $("#orderList").innerHTML = `<p class="none">Loading…</p>`;
     try {
@@ -695,6 +925,11 @@
       const waiting = orders.reduce((n, sh) => n + sh.rows.filter(r => (r.values.Status || "New") === "New").length, 0);
       $("#newBadge").hidden = !waiting;
       $("#newBadge").textContent = waiting;
+      // something new came in since the last look: sound and a message
+      const keys = new Set(orders.flatMap(sh => sh.rows.filter(r => (r.values.Status || "New") === "New").map(r => sh.kind + r.row)));
+      if (ordersSeen && [...keys].some(k => !ordersSeen.has(k))) { beep(); toast(`🔔 ${L("New request from the website")}`); }
+      ordersSeen = keys;
+      webSummary(d.roomApps || 0);
       if (d.sheetUrl) { $("#sheetLink").href = d.sheetUrl; $("#sheetLink").hidden = false; }
     } catch (err) {
       $("#orderList").innerHTML = `<p class="none error">${esc(err.message)}</p>`;
@@ -722,7 +957,7 @@
         .map(k => `<div><dt>${esc(k)}</dt><dd data-tr>${esc(o.v[k])}</dd></div>`).join("");
       return `<article class="order status-${esc(status.toLowerCase())}">
         <header><span class="kind">${esc(KINDS[o.kind] || o.kind)}</span><time>${esc(o.v.Received)}</time>
-          <select data-kind="${o.kind}" data-row="${o.row}" aria-label="Status">${opts}</select></header>
+          ${can("reception butcher") ? `<select data-kind="${o.kind}" data-row="${o.row}" aria-label="Status">${opts}</select>` : `<span class="pill">${esc(L(status))}</span>`}</header>
         <h3 translate="no">${esc(o.v.Name || "(no name)")}</h3>
         <p class="contact">${[phone, email].filter(Boolean).join(" · ")}</p>
         <dl>${rest}</dl>
@@ -1018,6 +1253,7 @@
   // The days a booking uses: nights from check-in up to (not including) check-out; a day package: its one day
   const usesDay = (r, d) => (isDay(r) ? r["Check in"] === d : r["Check in"] <= d && d < r["Check out"]);
   const roomsOf = r => Math.max(1, +r.Rooms || 1);
+  let rcFirst = true; // the coordinator's Rooms screen opens on Online applications
   let roomTab = "timeline", tlStart = null, monthStart = null, pickedDay = null;
   const TL_DAYS = () => (innerWidth < 700 ? 10 : 14);
 
@@ -1051,10 +1287,28 @@
     $("#timelineCard").hidden = tab !== "timeline";
     $("#monthCard").hidden = tab !== "month";
     $("#listCard").hidden = tab !== "list";
-    $("#calNav").hidden = tab === "list";
+    $("#appsCard").hidden = tab !== "apps";
+    $("#calNav").hidden = tab === "list" || tab === "apps";
+    if (document.body.classList.contains("rc")) {
+      $$("#roomBar [data-rb]").forEach(b => b.classList.toggle("active", b.dataset.rb === (tab === "apps" ? "apps" : "cal")));
+      $$("#calSwitch [data-cal]").forEach(b => b.classList.toggle("active", b.dataset.cal === tab));
+      $("#calSwitch").hidden = !["timeline", "month"].includes(tab);
+      $("#todayCards").hidden = tab === "apps";
+      $("#roomsTitle").textContent = L(tab === "apps" ? "Online applications" : tab === "list" ? "Bookings" : "Calendar");
+      scrollTo(0, 0);
+    }
     renderRoomTab();
   }
   $$("#roomTab button").forEach(b => b.addEventListener("click", () => setRoomTab(b.dataset.tab)));
+  $$("#calSwitch [data-cal]").forEach(b => b.addEventListener("click", () => setRoomTab(b.dataset.cal)));
+  $$("#roomBar [data-rb]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.rb;
+    if (k === "settings") $("#roomSettingsBtn").click();
+    if (k === "apps") setRoomTab("apps");
+    if (k === "cal") setRoomTab(roomTab === "month" ? "month" : "timeline");
+    if (k === "book") openResForm(null);
+    if (k === "scan") startScan();
+  }));
   $$("#calNav button").forEach(b => b.addEventListener("click", () => {
     const n = +b.dataset.nav;
     if (roomTab === "timeline") tlStart = n === 0 ? addDays(todayIso(), -1) : addDays(tlStart, n * 7);
@@ -1069,6 +1323,7 @@
     if (roomTab === "timeline") renderTimeline();
     if (roomTab === "month") renderMonth();
     if (roomTab === "list") renderRes();
+    if (roomTab === "apps") renderApps();
   }
 
   // Calendar by room: one row per room, one column per day, a bar per booking
@@ -1194,6 +1449,99 @@
   }
   addEventListener("resize", () => { if (roomTab === "timeline" && $("#timeline") && !$("#timelineCard").hidden) renderTimeline(); });
 
+  /* ---------- Online applications: check the guest, tick every check, give a room number, approve ---------- */
+  // A booking from the website waiting for staff (pay at the hotel), or one paid with telebirr that has no room yet
+  const isApp = r => r.Source === "Website" && (r.Status === "Pending" || (r.Status === "Confirmed" && !r["Room number"])) &&
+    (isDay(r) ? r["Check in"] : r["Check out"]) >= todayIso();
+  const APP_CHECKS = [
+    ["id", "The ID document is clear, and its name and number match the booking"],
+    ["contact", "Phone number and email look real and complete"],
+    ["stay", "Dates, package, guests and rooms make sense"],
+    ["payment", "Price and payment are in order"],
+  ];
+  let openApp = null;
+  function openApps(code) { openApp = code || null; setRoomTab("apps"); }
+  function renderApps() {
+    const list = reservations.filter(isApp).sort((a, b) => String(a["Check in"]).localeCompare(String(b["Check in"])) || String(a.Received).localeCompare(String(b.Received)));
+    if (!list.length) { $("#appsList").innerHTML = `<p class="none">${L("No online applications are waiting.")}</p>`; return; }
+    if (!list.some(r => r.Code === openApp)) openApp = list[0].Code;
+    $("#appsList").innerHTML = list.map(r => {
+      const paid = r.Status === "Confirmed";
+      const n = roomsOf(r);
+      const info = [["Phone", r.Phone], ["Email", r.Email], ["Nationality", r.Nationality], ["ID type", r["ID type"]], ["ID number", r["ID number"]],
+        ["Home address", r["Home address"]], ["Package", stayNote(r)], [isDay(r) ? "Date" : "Stay", stayText(r)], ["Guests", r.Guests], ["Rooms", n],
+        ["Price", money(r.Price)], ["Payment", paid ? `${r.Payment} · ${L("paid")} ${money(r.Paid)}` : r.Payment], ["Notes", r.Notes],
+        ["Booked", `${r.Received} · ${r.Code}`]].filter(([, v]) => v !== "" && v != null);
+      return `<details class="card app-card" data-code="${esc(r.Code)}"${r.Code === openApp ? " open" : ""}>
+        <summary><b translate="no">${esc(r["Full name"])}</b><span>${esc(stayText(r))} · ${esc(stayNote(r))} · ${n} ${L(n === 1 ? "room" : "rooms")}</span>
+          <span class="pill ${paid ? "st-confirmed" : "st-pending"}">${L(paid ? "Paid online · needs a room" : "Waiting for approval")}</span></summary>
+        <div class="app-body">
+          <dl class="res-info">${info.map(([k, v]) => `<div><dt>${esc(L(k))}</dt><dd${["Notes", "Home address", "Nationality"].includes(k) ? " data-tr" : ""}>${k === "Phone" ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : esc(v)}</dd></div>`).join("")}</dl>
+          <div class="doc-box">${r.hasDoc ? `<button type="button" class="btn btn-ghost btn-small" data-doc>${L("Show ID document")}</button><div class="app-doc"></div>` : `<p class="warn">${L("The guest sent no ID document: ask for it at arrival, or call before approving.")}</p>`}</div>
+          <fieldset class="app-checks"><legend>${L("Checks")}</legend>
+            ${APP_CHECKS.map(([k, t]) => `<label><input type="checkbox" data-check="${k}"> ${esc(L(t))}</label>`).join("")}
+          </fieldset>
+          <div class="app-rooms"><span class="app-label">${L(n === 1 ? "Room number" : "Room numbers")}</span>
+            ${Array.from({ length: n }, (_, i) => `<select data-room="${i}" aria-label="${esc(L("Room number"))} ${i + 1}" disabled><option value="">${L("Loading…")}</option></select>`).join("")}
+            <span class="app-free sub"></span></div>
+          <div class="res-actions"><button type="button" class="btn" data-approve disabled>${L(paid ? "Save room number" : "Approve guest")}${!paid && r.Email ? ` &amp; ${L("email QR code")}` : ""}</button>
+            ${paid ? "" : `<button type="button" class="link danger" data-refuse>${L("Refuse booking")}</button>`}
+            <span class="spacer"></span><button type="button" class="link" data-open>${L("Open booking")}</button>
+            <span class="app-why sub"></span></div>
+        </div></details>`;
+    }).join("");
+    $$("#appsList .app-card").forEach(card => bindApp(card, list.find(r => r.Code === card.dataset.code)));
+  }
+  function bindApp(card, r) {
+    bindTranslate(card);
+    card.addEventListener("toggle", () => { if (card.open) { openApp = r.Code; $$("#appsList .app-card").forEach(c => { if (c !== card) c.open = false; }); } });
+    const sels = [...card.querySelectorAll("[data-room]")], boxes = [...card.querySelectorAll("[data-check]")], go = card.querySelector("[data-approve]");
+    const update = () => {
+      const missing = boxes.filter(b => !b.checked).length, rooms = sels.map(s => s.value), dup = rooms.filter(Boolean).length !== new Set(rooms.filter(Boolean)).size;
+      // a room chosen in one list is hidden from the others
+      sels.forEach(s => [...s.options].forEach(o => { o.hidden = !!o.value && o.value !== s.value && rooms.includes(o.value); }));
+      go.disabled = !!missing || rooms.some(v => !v) || dup;
+      card.querySelector(".app-why").textContent = missing ? `${missing} ${L(missing === 1 ? "check left" : "checks left")}` : rooms.some(v => !v) ? L("Choose the room number") : "";
+    };
+    boxes.forEach(b => b.addEventListener("change", update));
+    sels.forEach(s => s.addEventListener("change", update));
+    api("freeRooms", { type: r["Room type"] || "room", stay: isDay(r) ? "day" : "night", ci: r["Check in"], co: r["Check out"], exclude: r.Code }).then(d => {
+      const free = d.rooms || [];
+      sels.forEach(s => { s.innerHTML = `<option value="">${L("Choose…")}</option>` + free.map(no => `<option value="${esc(no)}">${L("No.")} ${esc(no)}</option>`).join(""); s.disabled = !free.length; });
+      card.querySelector(".app-free").textContent = free.length < sels.length ? L("Not enough free rooms for these dates: free a room in the calendar first.") : `${free.length} ${L("free for these dates")}`;
+      update();
+    }).catch(err => { card.querySelector(".app-free").textContent = err.message; });
+    update();
+    const doc = card.querySelector("[data-doc]");
+    if (doc) doc.addEventListener("click", async () => {
+      doc.disabled = true; doc.textContent = L("Loading…");
+      try {
+        const d = await api("getDoc", { code: r.Code });
+        const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.data), ch => ch.charCodeAt(0))], { type: d.mime }));
+        card.querySelector(".app-doc").innerHTML = d.mime === "application/pdf"
+          ? `<iframe src="${url}" title="ID document"></iframe><a class="link small" href="${url}" target="_blank" rel="noopener">${L("Open in a new tab")}</a>`
+          : `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="ID document of ${esc(r["Full name"])}"></a>`;
+        doc.remove();
+      } catch (err) { toast(err.message, true); doc.disabled = false; doc.textContent = L("Show ID document"); }
+    });
+    card.querySelector("[data-open]").addEventListener("click", () => openRes(r.Code));
+    const refuse = card.querySelector("[data-refuse]");
+    if (refuse) refuse.addEventListener("click", async () => {
+      if (!confirm(L("Refuse this booking? It is cancelled and the room is freed."))) return;
+      refuse.disabled = true;
+      try { const d = await api("setResStatus", { code: r.Code, status: "Cancelled" }); replaceRes(d.reservation); toast(L("Booking refused")); }
+      catch (err) { toast(err.message, true); refuse.disabled = false; }
+    });
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      try {
+        const d = await api("approveRes", { code: r.Code, checks: boxes.filter(b => b.checked).map(b => b.dataset.check), rooms: sels.map(s => s.value), qr: qrBase64(r.Code) });
+        replaceRes(d.reservation);
+        toast(r.Status === "Confirmed" ? `${L("Room")} ${d.reservation["Room number"]} ${L("saved")}` : d.emailed ? L("Approved. QR code emailed to the guest.") : L("Approved. No email address: print or show the QR code."));
+      } catch (err) { toast(err.message, true); update(); }
+    });
+  }
+
   async function loadRes() {
     if (!reservations.length) $("#resList").innerHTML = `<p class="none">Loading…</p>`;
     try {
@@ -1212,6 +1560,8 @@
     const pending = reservations.filter(RES_FILTERS.pending[1]).length;
     $("#pendingBadge").hidden = !pending;
     $("#pendingBadge").textContent = pending;
+    const nApps = reservations.filter(isApp).length;
+    $("#appsBadge").hidden = !nApps; $("#appsBadge").textContent = nApps; $("#rbAppsBadge").hidden = !nApps; $("#rbAppsBadge").textContent = nApps;
     $("#resChips").innerHTML = Object.keys(RES_FILTERS).map(k =>
       `<button type="button" data-f="${k}"${k === resFilter ? ' class="active"' : ""}>${RES_FILTERS[k][0]} <span>${reservations.filter(RES_FILTERS[k][1]).length}</span></button>`).join("");
     $$("#resChips button").forEach(b => b.addEventListener("click", () => { resFilter = b.dataset.f; renderRes(); }));
@@ -1278,10 +1628,10 @@
     // After confirmation, only the owner can cancel (for mistakes); reception sees why the button is missing
     const ownerCancel = isAdmin() ? `<button type="button" class="link danger" data-st="Cancelled">Cancel booking</button>`
       : `<span class="none small">Only the admin can cancel a confirmed booking.</span>`;
-    const room = `<label class="field inline"><span>Room number</span><input id="roomNo" value="${esc(r["Room number"])}" size="6"></label>`;
+    const room = `<div class="field inline"><span>${L(roomsOf(r) > 1 ? "Room numbers" : "Room number")}</span><input type="hidden" id="roomNo" value="${esc(r["Room number"])}"><span class="room-pick" id="roomNoPick"><span class="sub">${L("Loading…")}</span></span></div>`;
     const actions = {
       "Awaiting payment": `<span class="none">The guest is paying with telebirr. The booking confirms itself when the payment arrives.</span><button type="button" class="link danger" data-st="Cancelled">Cancel booking</button>`,
-      Pending: `${room}<button type="button" class="btn" data-st="Confirmed">Confirm${r.Email ? " &amp; email QR code" : ""}</button><button type="button" class="link danger" data-st="Cancelled">Cancel booking</button>`,
+      Pending: isApp(r) ? `<button type="button" class="btn" data-act="review">Check &amp; approve</button><button type="button" class="link danger" data-st="Cancelled">Refuse booking</button>` : `${room}<button type="button" class="btn" data-st="Confirmed">Confirm${r.Email ? " &amp; email QR code" : ""}</button><button type="button" class="link danger" data-st="Cancelled">Cancel booking</button>`,
       Confirmed: `${room}<button type="button" class="btn" data-st="Checked in">Check in</button>${ownerCancel}`,
       "Checked in": `<button type="button" class="btn" data-st="Checked out">Check out</button>${ownerCancel}`,
       "Checked out": `<button type="button" class="link" data-st="Checked in">Undo check-out</button>`,
@@ -1291,7 +1641,9 @@
     if (r.Status === "Confirmed" && r["Check in"] !== today) warn = r["Check in"] > today ? `Arrives on ${r["Check in"]}, not today.` : `Was due to arrive on ${r["Check in"]}.`;
     if (r.Status === "Checked in" && r["Check out"] < today) warn = `Was due to leave on ${r["Check out"]}.`;
     const due = (Number(r.Price) || 0) - (Number(r.Paid) || 0);
-    if (["Confirmed", "Checked in"].includes(r.Status) && r.Price && due > 0) warn += `${warn ? " " : ""}Still to pay: ETB ${fmt(due)} (record it with “Edit details”).`;
+    if (["Confirmed", "Checked in"].includes(r.Status) && r.Price && due > 0) warn += `${warn ? " " : ""}${L("Still to pay:")} ETB ${fmt(due)}.`;
+    const payNow = ["Pending", "Confirmed", "Checked in"].includes(r.Status) && r.Price && due > 0
+      ? `<div class="pay-now"><span>${L("The guest paid:")}</span><button type="button" class="btn btn-small" data-pay="Cash">💵 ${L("Cash")}</button><button type="button" class="btn btn-small" data-pay="telebirr">📱 telebirr</button></div>` : "";
 
     $("#resTitle").innerHTML = `<span translate="no">${esc(r["Full name"])}</span> <span class="pill ${statusClass(r.Status)}">${esc(r.Status)}</span>`;
     $("#resBody").innerHTML = `
@@ -1305,7 +1657,7 @@
         </div>
         <dl class="res-info">${info.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd${["Notes", "Home address", "Nationality"].includes(k) ? " data-tr" : ""}>${k === "Phone" ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : esc(v)}</dd></div>`).join("")}</dl>
       </div>
-      ${warn ? `<p class="warn">${esc(warn)}</p>` : ""}
+      ${warn ? `<p class="warn">${esc(warn)}</p>` : ""}${payNow}
       ${r.Notes || r["Home address"] ? trButton() : ""}
       <div class="res-actions">${actions}<span class="spacer"></span><button type="button" class="btn btn-ghost" data-act="edit">Edit details</button></div>
       <div class="doc-box">
@@ -1316,6 +1668,14 @@
 
     const body = $("#resBody");
     bindTranslate(body);
+    body.querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { const d = await api("saveRes", { code: r.Code, fields: { Payment: b.dataset.pay } }); replaceRes(d.reservation); toast(`${L("Paid")}: ${b.dataset.pay === "Cash" ? L("Cash") : "telebirr"}`); openRes(r.Code); }
+      catch (err) { toast(err.message, true); b.disabled = false; }
+    }));
+    if ($("#roomNoPick")) api("freeRooms", { type: r["Room type"] || "room", stay: isDay(r) ? "day" : "night", ci: r["Check in"], co: r["Check out"], exclude: r.Code })
+      .then(d => { if ($("#roomNoPick")) fillRoomPick($("#roomNoPick"), $("#roomNo"), d.rooms || [], roomsOf(r), null); })
+      .catch(err => { if ($("#roomNoPick")) $("#roomNoPick").textContent = err.message; });
     body.querySelectorAll("[data-st]").forEach(b => b.addEventListener("click", async () => {
       const status = b.dataset.st;
       if (status === "Cancelled" && !confirm(L("Cancel this booking?"))) return;
@@ -1342,6 +1702,7 @@
         catch (err) { toast(err.message, true); }
         b.disabled = false;
       }
+      if (act === "review") { $("#resModal").close(); openApps(r.Code); return; }
       if (act === "doc") {
         b.disabled = true;
         b.textContent = "Loading…";
@@ -1381,6 +1742,24 @@
   $("#newResBtn").addEventListener("click", () => openResForm(null));
   // (openResForm(null, { ci, room }) is used by the calendars)
 
+  // Room number lists: only the rooms free for that stay (a day and a night booking may share a room on one date,
+  // two of the same may not). One list per booked room; the choice is joined into "1, 2" in the hidden input.
+  function fillRoomPick(box, hidden, free, n, hint) {
+    const want = String(hidden.value || "").split(/[,\s]+/).filter(Boolean);
+    const kept = want.filter(no => free.includes(no)), dropped = want.filter(no => !free.includes(no));
+    box.innerHTML = Array.from({ length: Math.max(1, n) }, (_, i) => `<select data-pick="${i}" aria-label="${esc(L("Room number"))} ${i + 1}">
+      <option value="">${L(free.length ? "Choose later" : "No room free")}</option>${free.map(no => `<option value="${esc(no)}"${kept[i] === no ? " selected" : ""}>${L("No.")} ${esc(no)}</option>`).join("")}</select>`).join("");
+    const sels = [...box.querySelectorAll("select")];
+    const sync = () => {
+      const v = sels.map(x => x.value);
+      sels.forEach(x => [...x.options].forEach(o => { o.hidden = !!o.value && o.value !== x.value && v.includes(o.value); })); // a room only once
+      hidden.value = v.filter(Boolean).join(", ");
+    };
+    sels.forEach(x => x.addEventListener("change", sync)); sync();
+    if (hint) hint.textContent = (free.length ? `${L("Free:")} ${free.join(", ")}` : L("No room is free for these dates.")) +
+      (dropped.length ? ` · ${L("Room")} ${dropped.join(", ")} ${L("is taken for these dates: choose another.")}` : "");
+  }
+
   function openResForm(r, pre) {
     editing = r;
     resForm.reset();
@@ -1399,7 +1778,10 @@
       resForm.elements["Check out"].value = addDays(resForm.elements["Check in"].value, 1);
       if (pre && pre.room) resForm.elements["Room number"].value = pre.room;
     }
-    priceTouched = !!(r && r.Price);
+    priceTouched = !!(r && r.Price) && isAdmin();
+    // The price comes from the admin's Room settings; only the admin can change it for one booking
+    resForm.elements.Price.readOnly = !isAdmin();
+    resForm.elements.Price.classList.toggle("locked", !isAdmin());
     formChanged();
     $("#formModal").showModal();
     resForm.elements["Full name"].focus();
@@ -1421,19 +1803,30 @@
     if (s) {
       const p = s.prices[type] || { day: 0, night: 0 };
       const price = day ? p.day * rooms : p.night * n * rooms;
-      $("#priceHint").textContent = price ? `List price: ETB ${fmt(price)}` : "No price set (Room settings)";
-      if (!priceTouched) el.Price.value = price || "";
+      $("#priceHint").textContent = !isAdmin() ? (price ? L("Set by the admin in Room settings") : L("No price set yet: the admin sets it in Room settings"))
+        : price ? `${L("List price:")} ETB ${fmt(price)}` : L("No price set (Room settings)");
+      if (!priceTouched || !isAdmin()) el.Price.value = price || "";
     }
     const ci = el["Check in"].value, co = day ? ci : el["Check out"].value;
     if (!ci || !co) return;
     const my = ++freeSeq;
+    $("#roomPick").innerHTML = `<span class="sub">${L("Loading…")}</span>`;
     api("freeRooms", { type, stay: day ? "day" : "night", ci, co, exclude: editing ? editing.Code : "" }).then(d => {
       if (my !== freeSeq) return;
-      $("#freeRooms").innerHTML = d.rooms.map(no => `<option value="${esc(no)}">`).join("");
-      $("#freeHint").textContent = d.rooms.length ? `Free: ${d.rooms.join(", ")}` : "No room is free for these dates.";
-    }).catch(() => {});
+      fillRoomPick($("#roomPick"), el["Room number"], d.rooms || [], rooms, $("#freeHint"));
+    }).catch(err => { $("#freeHint").textContent = err.message; });
   }
   ["Stay type", "Check in", "Check out", "Rooms"].forEach(n => resForm.elements[n].addEventListener("change", formChanged));
+  // At most 2 guests in a room: more guests add a room; fewer rooms lower the guests
+  resForm.elements.Guests.addEventListener("change", () => {
+    const el = resForm.elements, g = Math.min(20, Math.max(1, Math.round(+el.Guests.value || 1)));
+    el.Guests.value = g;
+    if (g > 2 * Math.max(1, +el.Rooms.value || 1)) { el.Rooms.value = Math.ceil(g / 2); formChanged(); toast(L("At most 2 guests per room: rooms set to") + " " + el.Rooms.value); }
+  });
+  resForm.elements.Rooms.addEventListener("change", () => {
+    const el = resForm.elements;
+    if (+el.Guests.value > 2 * Math.max(1, +el.Rooms.value || 1)) el.Guests.value = 2 * Math.max(1, +el.Rooms.value || 1);
+  });
   resForm.elements.Price.addEventListener("input", () => { priceTouched = true; });
 
   // Photos are shrunk to max 2000 px JPEG; PDFs are sent as they are (max 5 MB)
@@ -1636,14 +2029,16 @@
   // The roles the general manager may give (the server checks this too)
   const TEAM_ROLES = ["reception", "rooms", "kitchen", "butcher", "waiter", "barista", "cashier", "meatcashier", "inventory"];
   let customRoles = [];
-  const roleLabel = s => s.title || L(ROLE_NAMES[s.role] || s.role);
+  const roleLabel = s => (s.role === "none" ? L("No role (salary only)") : s.title || L(ROLE_NAMES[s.role] || s.role));
   const roleKeyName = k => { const c = customRoles.find(r => r.key === k); return c ? (I18N.lang() === "am" && c.am ? c.am : c.name) : L(ROLE_NAMES[k] || k); };
-  const mayManage = s => isAdmin() || TEAM_ROLES.includes(s.role);
+  const mayManage = s => isAdmin() || TEAM_ROLES.includes(s.role) || s.role === "none";
   // The roles this person may give: built-in (the manager: team roles only) and the roles of their own
   function roleOptions(selected) {
     const builtIn = Object.keys(ROLE_NAMES).filter(k => isAdmin() || TEAM_ROLES.includes(k));
     const own = customRoles.filter(r => isAdmin() || TEAM_ROLES.includes(r.base));
-    return `<optgroup label="${esc(L("Roles"))}">${builtIn.map(k => `<option value="${k}"${k === selected ? " selected" : ""}>${esc(L(ROLE_NAMES[k]))}</option>`).join("")}</optgroup>` +
+    return (selected ? "" : `<option value="" disabled selected>${esc(L("— Choose a role —"))}</option>`) +
+      `<optgroup label="${esc(L("Not using the website"))}"><option value="none"${selected === "none" ? " selected" : ""}>${esc(L("No role: only on the staff list for salaries (no sign-in)"))}</option></optgroup>` +
+      `<optgroup label="${esc(L("Roles"))}">${builtIn.map(k => `<option value="${k}"${k === selected ? " selected" : ""}>${esc(L(ROLE_NAMES[k]))}</option>`).join("")}</optgroup>` +
       (own.length ? `<optgroup label="${esc(L("Your own roles"))}">${own.map(r => `<option value="${esc(r.key)}"${r.key === selected ? " selected" : ""}>${esc(roleKeyName(r.key))} (${esc(L(ROLE_NAMES[r.base]))})</option>`).join("")}</optgroup>` : "");
   }
   async function staffBadge() {
@@ -1699,14 +2094,15 @@
         <div><b translate="no">${esc(s.name)}</b> <span class="sub" translate="no">${esc(s.user)}</span><br>
           <span class="small" translate="no">${esc(s.email)}${s.phone ? " · " + esc(s.phone) : ""}</span><br>
           <span class="sub small">${L("Registered")} ${esc(s.registered)}${s.wantRole ? ` · ${L("asks to be")}: ${esc(roleKeyName(s.wantRole))}` : ""}</span></div>
-        <label class="field inline"><span>${L("Role")}</span><select data-role>${roleOptions(s.wantRole || "waiter")}</select></label>
+        <label class="field inline"><span>${L("Role")}</span><select data-role>${roleOptions("")}</select></label>
         <label class="field inline"><span>${L("Monthly salary (ETB)")}</span><input data-salary type="number" min="0" step="1" inputmode="numeric" class="salary-in"></label>
         <div class="pend-acts"><button type="button" class="btn btn-small" data-approve>${L("Approve")}</button><button type="button" class="link danger" data-refuse>${L("Refuse")}</button></div>
       </div>`).join("");
     $$("#staffPending [data-approve]").forEach(b => b.addEventListener("click", async () => {
       const row = b.closest("[data-u]");
       b.disabled = true;
-      const salary = row.querySelector("[data-salary]").value;
+      const salary = row.querySelector("[data-salary]").value, roleSel = row.querySelector("[data-role]");
+      if (!roleSel.value) { toast(L("Choose their role first."), true); roleSel.focus(); b.disabled = false; return; }
       if (!isAdmin() && !(+salary > 0)) { toast(L("Write the monthly salary (ETB)."), true); row.querySelector("[data-salary]").focus(); b.disabled = false; return; }
       try { gotStaff(await api("approveStaff", { user: row.dataset.u, role: row.querySelector("[data-role]").value, salary })); toast(L("Approved. They can sign in now.")); }
       catch (err) { toast(err.message, true); b.disabled = false; }
@@ -1720,11 +2116,11 @@
     // Regular list
     $("#staffList").innerHTML = `<table><thead><tr><th>${L("Name")}</th><th>${L("User name")}</th><th>${L("Role")}</th><th class="num">${L("Salary")}</th><th>${L("Email")}</th><th>${L("Status")}</th><th></th></tr></thead><tbody>
       <tr><td>Admin</td><td>admin</td><td>Admin</td><td></td><td></td><td>${L("Active")}</td><td class="none">Password: ADMIN_PASSWORD in the Apps Script</td></tr>
-      ${regular.map(s => `<tr${s.active ? "" : ' class="off"'}><td translate="no">${esc(s.name)}</td><td translate="no">${esc(s.user)}</td><td>${esc(roleLabel(s))}</td>
+      ${regular.map(s => `<tr${s.active ? "" : ' class="off"'}><td translate="no">${esc(s.name)}</td><td translate="no">${s.role === "none" ? `<span class="sub">${L("no sign-in")}</span>` : esc(s.user)}</td><td>${esc(roleLabel(s))}</td>
         <td class="num">${s.salary ? fmt(s.salary) : ["owner"].includes(s.role) ? "" : `<span class="warn-text small">${L("not set")}</span>`}</td>
         <td class="small" translate="no">${s.email ? esc(s.email) : `<span class="sub">–</span>`}</td>
-        <td><span class="pill ${s.active ? "st-active" : "st-blocked"}">${L(s.active ? "Active" : "Deactivated")}</span></td>
-        <td class="staff-acts">${mayManage(s) ? `<button type="button" class="btn btn-small ${s.active ? "btn-ghost" : ""}" data-toggle="${esc(s.user)}">${L(s.active ? "Deactivate" : "Activate")}</button>
+        <td><span class="pill ${s.active ? "st-active" : "st-blocked"}">${L(s.role === "none" ? (s.active ? "On the payroll" : "Not paid") : s.active ? "Active" : "Deactivated")}</span></td>
+        <td class="staff-acts">${mayManage(s) ? s.role === "none" ? `<button type="button" class="link" data-user="${esc(s.user)}">${L("Edit")}</button>` : `<button type="button" class="btn btn-small ${s.active ? "btn-ghost" : ""}" data-toggle="${esc(s.user)}">${L(s.active ? "Deactivate" : "Activate")}</button>
           <button type="button" class="link" data-user="${esc(s.user)}">${L("Edit")}</button>` : ""}</td></tr>`).join("")}
       </tbody></table>${regular.length ? "" : `<p class="none">${L("No staff accounts yet. Press “+ Add a staff member”.")}</p>`}`;
     $$("#staffList [data-user]").forEach(b => b.addEventListener("click", () => openStaff(staff.find(s => s.user === b.dataset.user))));
@@ -1768,25 +2164,35 @@
     $("#staffMsg").textContent = "";
     $("#staffTitle").textContent = s ? `${L("Edit")}: ${s.name}` : L("Add a staff member");
     $("#pwLabel").textContent = L(s ? "New password (leave empty to keep the current one)" : "Password (at least 8 characters)");
-    staffForm.elements.role.innerHTML = roleOptions(s ? s.custom || s.role : "waiter");
+    staffForm.elements.role.innerHTML = roleOptions(s ? s.custom || s.role : "");
     const jobElsewhere = !!s && session.role === "manager";
     staffForm.elements.role.disabled = jobElsewhere;
     $("#staffRoleHint").hidden = !jobElsewhere;
     staffForm.elements.user.readOnly = !!s;
     if (s) { staffForm.elements.name.value = s.name; staffForm.elements.user.value = s.user; staffForm.elements.email.value = s.email; staffForm.elements.phone.value = s.phone; staffForm.elements.active.checked = s.active; }
     staffForm.elements.salary.value = s && s.salary ? s.salary : "";
+    noRoleFields();
     staffForm.elements.hired.value = s && s.hired ? s.hired : new Date().toISOString().slice(0, 10);
     $("#staffArchiveBtn").hidden = !s || s.user === session.user;
     $("#staffModal").showModal();
   }
+  // No role: only the name, phone, salary and start date; no user name, email or password
+  function noRoleFields() {
+    const none = staffForm.elements.role.value === "none", f = staffForm.elements;
+    [f.user, f.email, f.password, f.active].forEach(x => { x.closest("label").hidden = none; });
+    $("#staffNoRole").hidden = !none;
+  }
+  staffForm.elements.role.addEventListener("change", noRoleFields);
   staffForm.addEventListener("submit", async e => {
     e.preventDefault();
     const f = staffForm.elements;
     try {
+      if (!f.role.value) { $("#staffMsg").textContent = L("Choose their role first."); f.role.focus(); return; }
       if (!staffEditing && !isAdmin() && !(+f.salary.value > 0)) { $("#staffMsg").textContent = L("Write the monthly salary (ETB)."); f.salary.focus(); return; }
       gotStaff(await api("saveStaff", { isNew: !staffEditing, user: f.user.value, name: f.name.value, role: f.role.value, email: f.email.value, phone: f.phone.value, password: f.password.value, active: f.active.checked,
         salary: f.salary.value, hired: f.hired.value }));
       $("#staffModal").close();
+      if (f.role.value === "none") { toast(staffEditing ? L("Saved.") : `${f.name.value}: ${L("added to the staff list for salaries. No sign-in.")}`); return; }
       toast(staffEditing ? L("Saved.") : `${L("Account created.")} ${f.name.value} ${L("can now sign in as")} “${f.user.value.trim().toLowerCase()}”.`);
     } catch (err) {
       $("#staffMsg").textContent = err.message;

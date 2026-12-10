@@ -198,10 +198,10 @@ const MENU_TAGS = ["", "signature", "chef", "spicy", "special", "share", "vegeta
 // What each role may do. The owner may do everything.
 const ROLE_ACTIONS = {
   // Reception: rooms, kitchen and website orders
-  reception: ["me", "orders", "setStatus", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "translate",
+  reception: ["me", "orders", "setStatus", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "approveRes", "translate",
     "listFood", "setFoodStatus", "setSoldOut", "listReviews", "setReview"],
   // Rooms coordinator: free rooms, reservations, check-in / check-out (by name or QR code)
-  rooms: ["me", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "translate"],
+  rooms: ["me", "listRes", "saveRes", "setResStatus", "sendQr", "getDoc", "freeRooms", "approveRes", "translate"],
   // Kitchen coordinator: receives the online food orders, marks dishes "finished today"
   kitchen: ["me", "listFood", "setFoodStatus", "setSoldOut", "translate"],
   // Butcher: receives the meat supply requests, with everything the customer filled in (and nothing else),
@@ -225,7 +225,7 @@ const ROLE_ACTIONS = {
   // Owner: sees how things are going (money included), the KPIs and what to improve per department; changes nothing
   // Finance officer: the company's money, taxes, stock losses, what is owed both ways; writes expenses and bills to pay
   finance: ["me", "translate", "finance", "saveFinSettings", "saveBill", "payBill", "deleteBill", "listExpenses", "saveExpense", "deleteExpense", "profit", "listSalaries"],
-  owner: ["me", "report", "profit", "finance", "translate", "listOffers", "checkOffer", "listMeatBuys", "saveMeatBuy", "deleteMeatBuy", "buyPlan", "saveOxYield", "listSalaries", "markSalary"],
+  owner: ["me", "report", "profit", "finance", "translate", "orders", "listOffers", "checkOffer", "listMeatBuys", "saveMeatBuy", "deleteMeatBuy", "buyPlan", "saveOxYield", "listSalaries", "markSalary"],
 };
 ROLE_ACTIONS.kitchen.push("listTable", "setStation", "listStock", "stockCount", "listStore", "requestStock", "receiveRequest", "cancelRequest", "listBreaks", "reportBreak");
 // admin: everything, including setup (menu, staff, settings). It was called "owner" before; "owner" is now the view-only role.
@@ -251,7 +251,7 @@ function admin_(data) {
     switch (data.action) {
       case "me": return out_({ ok: true, name: who.name, role: who.role, user: who.user, title: who.title || "", offViews: who.role === "admin" ? [] : roleOffViews_(who.role), roleOff: roleAllOff_(who.role) });
       case "dashboard": return out_(Object.assign({ ok: true }, dashboard_(data.days)));
-      case "orders": return out_({ ok: true, orders: orders_(who), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
+      case "orders": return out_({ ok: true, orders: orders_(who), roomApps: ORDER_KINDS[who.role] ? 0 : roomAppsWaiting_(), sheetUrl: ORDER_KINDS[who.role] ? "" : SpreadsheetApp.getActiveSpreadsheet().getUrl() });
       case "setStatus": setStatus_(data, who); return out_({ ok: true });
       case "getMenu": return out_(Object.assign({ ok: true }, readMenu_(false)));
       case "saveMenu": saveMenu_(data); return out_({ ok: true });
@@ -259,6 +259,7 @@ function admin_(data) {
       case "listRes": return out_(Object.assign({ ok: true, reservations: listRes_() }, roomInfo_()));
       case "saveRes": return out_({ ok: true, reservation: saveRes_(data, who) });
       case "setResStatus": return out_(Object.assign({ ok: true }, setResStatus_(data, who)));
+      case "approveRes": return out_(Object.assign({ ok: true }, approveRes_(data, who)));
       case "sendQr": return out_({ ok: true, emailed: sendQr_(data, who) });
       case "getDoc": return out_(Object.assign({ ok: true }, getDoc_(data)));
       case "getPayment": return out_({ ok: true, payment: telebirrSettings_(), food: foodSettings_(), prices: pricesShown_() });
@@ -375,7 +376,7 @@ function login_(data) {
   } else {
     const all = staffList_().filter(x => x.user === user || (x.email && x.email === user))[0];
     if (all && all.pending && hash_(all.salt, password) === all.hash) throw new Error("PENDING_APPROVAL");
-    const s = all && all.active !== false && !all.archived && !all.pending ? all : null;
+    const s = all && all.active !== false && !all.archived && !all.pending && all.role !== NO_ROLE && all.hash ? all : null;
     if (s && hash_(s.salt, password) === s.hash) who = { user: s.user, name: s.name, role: s.role, title: titleOf_(s) };
   }
   if (!who) {
@@ -397,7 +398,7 @@ function session_(token) {
   if (who.user === "owner" && !who.builtin) { who.user = "admin"; who.name = "Admin"; who.role = "admin"; who.builtin = true; }
   if (!who.builtin) { // a deactivated account or a changed role takes effect at once
     const s = staffList_().filter(x => x.user === who.user)[0];
-    if (!s || s.active === false || s.archived || s.pending) { cache.remove("sess:" + token); throw new Error("SESSION_EXPIRED"); }
+    if (!s || s.active === false || s.archived || s.pending || s.role === NO_ROLE) { cache.remove("sess:" + token); throw new Error("SESSION_EXPIRED"); }
     who.role = s.role; who.name = s.name; who.title = titleOf_(s);
   }
   cache.put("sess:" + token, JSON.stringify(who), 21600);
@@ -405,13 +406,17 @@ function session_(token) {
 }
 
 function saveStaff_(data, who) {
-  const user = String(data.user || "").trim().toLowerCase();
+  let user = String(data.user || "").trim().toLowerCase();
+  if (!user && data.role === NO_ROLE && data.isNew) { // no sign-in: a user name of the system's own, never shown for signing in
+    const taken = staffList_().map(x => x.user);
+    do { user = "p-" + Math.floor(100000 + Math.random() * 900000); } while (taken.indexOf(user) >= 0);
+  }
   if (!/^[a-z0-9._-]{2,30}$/.test(user) || user === "owner" || user === "admin") throw new Error("User name: 2 to 30 letters or digits, no spaces (and not \"admin\" or \"owner\").");
   const name = String(data.name || "").trim().slice(0, 60);
   if (!name) throw new Error("Please enter the person's name.");
   const rr = roleOf_(data.role || "reception"), role = rr.role;
   const manager = who && who.role === "manager";
-  if (manager && TEAM_ROLES.indexOf(role) < 0) throw new Error("MANAGER_ROLES");
+  if (manager && TEAM_ROLES.indexOf(role) < 0 && role !== NO_ROLE) throw new Error("MANAGER_ROLES");
   const email = cleanEmail_(data.email);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -424,7 +429,7 @@ function saveStaff_(data, who) {
       list.push(s);
     } else if (data.isNew) {
       throw new Error("That user name is already taken.");
-    } else if (manager && TEAM_ROLES.indexOf(s.role) < 0) {
+    } else if (manager && TEAM_ROLES.indexOf(s.role) < 0 && s.role !== NO_ROLE) {
       throw new Error("MANAGER_ROLES"); // the manager can't change admin, owner or manager accounts
     }
     if (email && list.some(x => x !== s && x.email === email)) throw new Error("EMAIL_TAKEN");
@@ -440,7 +445,8 @@ function saveStaff_(data, who) {
       s.salt = Utilities.getUuid();
       s.hash = hash_(s.salt, String(data.password));
     }
-    if (!s.hash) throw new Error("Please set a password.");
+    if (role === NO_ROLE) { delete s.salt; delete s.hash; } // no role, no sign-in
+    else if (!s.hash) throw new Error("Please set a password.");
     PropertiesService.getScriptProperties().setProperty("STAFF", JSON.stringify(list));
   } finally {
     lock.releaseLock();
@@ -478,8 +484,11 @@ function titleOf_(s) {
   return c ? c.name : "";
 }
 // A role value from the admin page: a built-in role, or the key of a role of their own
+// "none": on the staff list for salaries, taxes and pension only; no account, can never sign in
+const NO_ROLE = "none";
 function roleOf_(value) {
   const v = String(value || "");
+  if (v === NO_ROLE) return { role: NO_ROLE, custom: "" };
   if (ROLES.indexOf(v) >= 0) return { role: v, custom: "" };
   const c = customRoles_().filter(r => r.key === v)[0];
   if (!c) throw new Error("ROLE_UNKNOWN");
@@ -563,7 +572,7 @@ function register_(data) {
 }
 function approveStaff_(data, who) {
   const rr = roleOf_(data.role);
-  if (who.role === "manager" && TEAM_ROLES.indexOf(rr.role) < 0) throw new Error("MANAGER_ROLES");
+  if (who.role === "manager" && TEAM_ROLES.indexOf(rr.role) < 0 && rr.role !== NO_ROLE) throw new Error("MANAGER_ROLES");
   let s;
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -762,6 +771,14 @@ function orders_(who) {
     }).reverse().slice(0, 300);
     return { kind, name: SHEET_NAMES[kind], headers: t.headers, rows, gid: t.sheet.getSheetId() };
   });
+}
+
+// Room bookings sent from the website that still wait for the rooms coordinator's check (Rooms → Online applications)
+function roomAppsWaiting_() {
+  const t = readTable_(SHEET_NAMES.Rooms);
+  if (!t) return 0;
+  const iS = t.headers.indexOf("Status"), iSrc = t.headers.indexOf("Source"), iNo = t.headers.indexOf("Room number");
+  return t.rows.filter(r => String(r[iSrc]) === "Website" && (String(r[iS]) === "Pending" || (String(r[iS]) === "Confirmed" && iNo >= 0 && !String(r[iNo]).replace(/^'/, "")))).length;
 }
 
 function setStatus_(data, who) {
@@ -963,6 +980,7 @@ const RES_HOLDING = ["Awaiting payment", "Pending", "Confirmed", "Checked in"];
 // All rooms are the same kind; guests choose a package: the Day package (day only, no night) or the Night package (per night)
 const ROOM_TYPES = { room: "Room" };
 const STAY_DAY = "Day package", STAY_NIGHT = "Night package";
+const MAX_GUESTS_PER_ROOM = 2; // never more than 2 guests in one room
 
 /* ---------- Prices on the website: the owner can hide or show them (admin page → Settings) ---------- */
 // The prices stay saved either way; hiding only stops the website (and guest emails) from showing them.
@@ -1033,6 +1051,16 @@ function stayDays_(ci, co, stay) {
   for (let d = ci; d < co && out.length < 366; d = addDays_(d, 1)) out.push(d);
   return out;
 }
+// What a stay takes of a room: "D<date>" = the day (Day package, e.g. 08:00 – 18:00), "N<date>" = the night starting that date.
+// A Day package and a Night package may share a room on the same date (day guest leaves, night guest arrives);
+// two Day packages, or two nights, in one room may not. A guest staying several nights keeps the room the days in between.
+function staySlots_(ci, co, stay) {
+  if (stay === STAY_DAY) return ci ? ["D" + ci] : [];
+  const out = [];
+  for (let d = ci; d < co && out.length < 732; d = addDays_(d, 1)) { if (d > ci) out.push("D" + d); out.push("N" + d); }
+  return out;
+}
+const slotDate_ = slot => String(slot).slice(1);
 const nightsOf_ = (ci, co) => Math.max(0, Math.round((Date.parse(co) - Date.parse(ci)) / 864e5));
 
 function roomOut_(room, day) {
@@ -1056,17 +1084,18 @@ function holdingStays_(t) {
   }).map(r => ({
     code: str(r, "Code"), type: typeKey_(str(r, "Room type")), rooms: Math.max(1, Number(str(r, "Rooms")) || 1),
     days: stayDays_(str(r, "Check in"), str(r, "Check out"), stayOf_(str(r, "Stay type"))), numbers: roomList_(str(r, "Room number")),
+    slots: staySlots_(str(r, "Check in"), str(r, "Check out"), stayOf_(str(r, "Stay type"))),
   }));
 }
 
-// Free rooms of a type for every day of a stay (the lowest day counts)
-function freeCount_(settings, stays, type, days, excludeCode) {
+// Free rooms of a type for every part of a stay (staySlots_: its day and/or nights; the lowest counts)
+function freeCount_(settings, stays, type, slots, excludeCode) {
   let min = Infinity;
-  days.forEach(d => {
-    const taken = stays.filter(s => s.code !== excludeCode && s.type === type && s.days.indexOf(d) >= 0).reduce((n, s) => n + s.rooms, 0);
-    min = Math.min(min, inService_(settings, type, d) - taken);
+  slots.forEach(sl => {
+    const taken = stays.filter(s => s.code !== excludeCode && s.type === type && s.slots.indexOf(sl) >= 0).reduce((n, s) => n + s.rooms, 0);
+    min = Math.min(min, inService_(settings, type, slotDate_(sl)) - taken);
   });
-  return days.length ? Math.max(0, min) : 0;
+  return slots.length ? Math.max(0, min) : 0;
 }
 
 function priceOf_(settings, type, stay, ci, co, rooms) {
@@ -1081,7 +1110,7 @@ function publicRooms_(p) {
   const stay = stayOf_(p.stay), ci = iso(p.ci), co = stay === STAY_DAY ? ci : iso(p.co);
   const valid = ci && co && (stay === STAY_DAY || co > ci) && ci >= addDays_(todayIso_(), -1);
   const stays = valid ? holdingStays_(resTable_()) : [];
-  const days = valid ? stayDays_(ci, co, stay) : [];
+  const days = valid ? staySlots_(ci, co, stay) : [];
   const pay = telebirrConfig_().mode;
   const show = pricesShown_().rooms; // prices hidden: no prices, no totals and no online payment on the website
   return {
@@ -1102,10 +1131,23 @@ function freeRoomNumbers_(data) {
   const settings = roomSettings_();
   const type = typeKey_(data.type) || data.type;
   const stay = stayOf_(data.stay);
-  const days = stayDays_(String(data.ci || ""), String(stay === STAY_DAY ? data.ci : data.co || ""), stay);
+  const slots = staySlots_(String(data.ci || ""), String(stay === STAY_DAY ? data.ci : data.co || ""), stay);
   const stays = holdingStays_(resTable_()).filter(s => s.code !== data.exclude);
-  return settings.rooms.filter(r => (!ROOM_TYPES[type] || r.type === type) && !days.some(d => roomOut_(r, d)) &&
-    !stays.some(s => s.numbers.indexOf(r.no) >= 0 && s.days.some(d => days.indexOf(d) >= 0))).map(r => r.no);
+  return settings.rooms.filter(r => (!ROOM_TYPES[type] || r.type === type) && !slots.some(sl => roomOut_(r, slotDate_(sl))) &&
+    !stays.some(s => s.numbers.indexOf(r.no) >= 0 && s.slots.some(sl => slots.indexOf(sl) >= 0))).map(r => r.no);
+}
+
+// Room numbers given to a booking must exist and be free for its day/nights (never two bookings in one room at once)
+function checkRoomNos_(numbers, res, excludeCode) {
+  const nos = roomList_(numbers);
+  if (!nos.length) return;
+  if (nos.length !== new Set(nos).size) throw new Error("The same room number was chosen twice.");
+  const all = roomSettings_().rooms.map(r => r.no);
+  const unknown = nos.filter(no => all.indexOf(no) < 0);
+  if (unknown.length) throw new Error("There is no room " + unknown.join(", ") + ".");
+  const free = freeRoomNumbers_({ type: res["Room type"] || "room", stay: res["Stay type"], ci: res["Check in"], co: res["Check out"], exclude: excludeCode });
+  const busy = nos.filter(no => free.indexOf(no) < 0);
+  if (busy.length) throw new Error("Room " + busy.join(", ") + " is already booked for these dates. Choose another.");
 }
 
 // Settings + the next 14 days of free rooms, for the admin Rooms page
@@ -1117,7 +1159,7 @@ function roomInfo_() {
   for (let i = 0; i < 14; i++) {
     const d = addDays_(today, i), row = { day: d };
     Object.keys(ROOM_TYPES).forEach(k => {
-      row[k] = freeCount_(settings, stays, k, [d], "");
+      row[k] = freeCount_(settings, stays, k, ["N" + d], ""); // free tonight
       row[k + "Total"] = inService_(settings, k, d);
     });
     calendar.push(row);
@@ -1183,6 +1225,7 @@ function checkResFields_(f) {
   f["Check in"] = ci; f["Check out"] = co;
   f.Rooms = String(Math.max(1, Math.round(Number(f.Rooms) || 1)));
   f.Guests = String(Math.max(1, Math.round(Number(f.Guests) || 1)));
+  if (Number(f.Guests) > MAX_GUESTS_PER_ROOM * Number(f.Rooms)) throw new Error("TOO_MANY_GUESTS");
 }
 
 // Writes one reservation row; values for columns not given stay empty
@@ -1266,7 +1309,7 @@ function webReservation_(data) {
     if (!type) throw new Error("Please choose a room type.");
     f["Room type"] = ROOM_TYPES[type];
     const t = resTable_();
-    const days = stayDays_(f["Check in"], f["Check out"], f["Stay type"]);
+    const days = staySlots_(f["Check in"], f["Check out"], f["Stay type"]);
     if (freeCount_(settings, holdingStays_(t), type, days, "") < Number(f.Rooms)) throw new Error("NO_ROOMS");
     const price = priceOf_(settings, type, f["Stay type"], f["Check in"], f["Check out"], Number(f.Rooms));
     payOnline = data.payment === "telebirr" && tb.mode !== "off" && price > 0 && pricesShown_().rooms;
@@ -1440,8 +1483,10 @@ function saveRes_(data, who) {
     const f = {};
     if (!isNew) t.headers.forEach((h, j) => { const v = t.rows[i][j]; f[h] = v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd") : String(v); });
     const changed = [];
+    // Only the admin sets prices (Room settings) and may change one booking's price; everyone else gets the list price
+    const admin = who.role === "admin";
     RES_EDITABLE.forEach(k => {
-      if (input[k] == null) return;
+      if (input[k] == null || (k === "Price" && !admin) || k === "Paid") return; // Paid follows the payment choice (below)
       const v = String(input[k]).trim().slice(0, 1000);
       if (v !== (f[k] || "")) { f[k] = v; changed.push(k); }
     });
@@ -1450,10 +1495,26 @@ function saveRes_(data, who) {
     if (type) f["Room type"] = ROOM_TYPES[type];
     // Enough free rooms? (staff can still go ahead after a warning)
     if (type && !data.force && (isNew || changed.some(k => ["Stay type", "Room type", "Check in", "Check out", "Rooms"].indexOf(k) >= 0))) {
-      const free = freeCount_(settings, holdingStays_(t), type, stayDays_(f["Check in"], f["Check out"], f["Stay type"]), isNew ? "" : data.code);
+      const free = freeCount_(settings, holdingStays_(t), type, staySlots_(f["Check in"], f["Check out"], f["Stay type"]), isNew ? "" : data.code);
       if (free < Number(f.Rooms)) throw new Error("NO_ROOMS:" + free);
     }
-    if (!f.Price && type) f.Price = String(priceOf_(settings, type, f["Stay type"], f["Check in"], f["Check out"], Number(f.Rooms)));
+    if (f["Room number"] && (isNew || changed.indexOf("Room number") >= 0 || changed.some(k => ["Stay type", "Check in", "Check out"].indexOf(k) >= 0)))
+      checkRoomNos_(f["Room number"], f, isNew ? "" : data.code);
+    const stayChanged = changed.some(k => ["Stay type", "Room type", "Check in", "Check out", "Rooms"].indexOf(k) >= 0);
+    if (type && (!f.Price || (!admin && (isNew || stayChanged)))) {
+      const list = priceOf_(settings, type, f["Stay type"], f["Check in"], f["Check out"], Number(f.Rooms));
+      const was = f.Price;
+      f.Price = list ? String(list) : "";
+      if (!isNew && f.Price !== was && changed.indexOf("Price") < 0) changed.push("Price");
+    }
+
+    // Staff choose how the guest paid, not an amount: Cash or telebirr = the full price is paid; "At the hotel" = not paid yet
+    if (isNew || changed.indexOf("Payment") >= 0 || changed.indexOf("Price") >= 0) {
+      const was = String(f.Paid || "");
+      if (["Cash", "telebirr"].indexOf(f.Payment) >= 0) f.Paid = String(f.Price || "");
+      else if (!f.Payment || f.Payment === "At the hotel") { f.Payment = "At the hotel"; f.Paid = ""; }
+      if (!isNew && String(f.Paid || "") !== was && changed.indexOf("Paid") < 0) changed.push("Paid");
+    }
 
     if (isNew) {
       const code = newCode_(t);
@@ -1493,8 +1554,16 @@ function setResStatus_(data, who) {
     const current = String(t.rows[i][t.headers.indexOf("Status")]);
     // Once a booking is confirmed (or the guest is in), only the owner can cancel it
     if (status === "Cancelled" && ["Confirmed", "Checked in", "Checked out"].indexOf(current) >= 0 && who.role !== "admin") throw new Error("OWNER_CANCEL");
+    // A booking made on the website is approved only through the check in "Online applications" (approveRes_)
+    if (status === "Confirmed" && current === "Pending" && String(t.rows[i][t.headers.indexOf("Source")]) === "Website") throw new Error("Check this online application under Rooms → Online applications to approve it.");
     const values = { Status: status, "Hold until": "" };
     if (data.roomNumber != null) values["Room number"] = String(data.roomNumber).trim().slice(0, 40);
+    // A new room number, or a cancelled / finished booking brought back: its room must still be free
+    if (RES_HOLDING.indexOf(status) >= 0) {
+      const cur = resObj_(t.headers, t.rows[i], i + 2);
+      const no = values["Room number"] != null ? values["Room number"] : cur["Room number"];
+      if (no && (no !== cur["Room number"] || RES_HOLDING.indexOf(current) < 0)) checkRoomNos_(no, cur, cur.Code);
+    }
     if (data.paid != null && data.paid !== "") values.Paid = Number(data.paid) || 0;
     setCells_(t, i, values);
     appendHistory_(t, i, stamp_(who.name, status + (data.roomNumber ? ", room " + data.roomNumber : "") + (values.Paid ? ", paid " + values.Paid + " ETB" : "")));
@@ -1504,6 +1573,39 @@ function setResStatus_(data, who) {
   }
   let emailed = false;
   if (status === "Confirmed") emailed = sendQr_({ code: res.Code, qr: data.qr }, who, res);
+  return { reservation: res, emailed: emailed };
+}
+
+// Online applications (booked on the website): staff check the guest's details, tick every check and give
+// each booked room a number. Only then is the booking approved (Pending → Confirmed, QR code emailed).
+// A booking already paid with telebirr is confirmed by the payment; here it only gets checked and its room number.
+const RES_CHECKS = ["id", "contact", "stay", "payment"];
+function approveRes_(data, who) {
+  const checks = Array.isArray(data.checks) ? data.checks.map(String) : [];
+  if (RES_CHECKS.some(c => checks.indexOf(c) < 0)) throw new Error("Tick every check before approving.");
+  const rooms = (Array.isArray(data.rooms) ? data.rooms : roomList_(data.rooms)).map(v => String(v).trim()).filter(Boolean);
+  if (rooms.length !== new Set(rooms).size) throw new Error("The same room number was chosen twice.");
+  let res, wasPending;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = resTable_();
+    const i = findRes_(t, data.code);
+    const cur = resObj_(t.headers, t.rows[i], i + 2);
+    wasPending = cur.Status === "Pending";
+    if (!wasPending && !(cur.Status === "Confirmed" && !cur["Room number"])) throw new Error("This booking is no longer waiting for approval (" + cur.Status + ").");
+    const need = Math.max(1, Number(cur.Rooms) || 1);
+    if (rooms.length !== need) throw new Error("Give a room number for each of the " + need + " room" + (need === 1 ? "" : "s") + " booked.");
+    const free = freeRoomNumbers_({ type: cur["Room type"], stay: cur["Stay type"], ci: cur["Check in"], co: cur["Check out"], exclude: cur.Code });
+    const busy = rooms.filter(no => free.indexOf(no) < 0);
+    if (busy.length) throw new Error("Room " + busy.join(", ") + " is not free for these dates. Choose another.");
+    setCells_(t, i, { Status: "Confirmed", "Hold until": "", "Room number": rooms.join(", ") });
+    appendHistory_(t, i, stamp_(who.name, (wasPending ? "Approved" : "Checked") + " after checking ID, contact details, stay and payment; room " + rooms.join(", ")));
+    res = resObj_(t.headers, t.rows[i], i + 2);
+  } finally {
+    lock.releaseLock();
+  }
+  const emailed = wasPending ? sendQr_({ code: res.Code, qr: data.qr }, who, res) : false;
   return { reservation: res, emailed: emailed };
 }
 

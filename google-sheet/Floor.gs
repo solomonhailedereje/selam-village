@@ -52,7 +52,7 @@ const WAITER_CANCEL_MINUTES = 10;
 // Actions of this file (called from admin_ in Code.gs, after the role check)
 function floorAction_(data, who) {
   switch (data.action) {
-    case "floorMenu": return { menu: floorMenu_(), offerers: offerers_(), waiters: who.role === "meatcashier" || who.role === "admin" ? waiterNames_() : [] };
+    case "floorMenu": return { menu: floorMenu_(), noPrice: noPriceDishes_(), offerers: offerers_(), waiters: who.role === "meatcashier" || who.role === "admin" ? waiterNames_() : [] };
     case "listOffers": return listOffers_(data.days);
     case "listDishes": return listDishes_();
     case "saveDish": return Object.assign({ id: saveDish_(data, who) }, listDishes_());
@@ -143,6 +143,11 @@ function floorMenu_() {
       lowOn: lines.filter(r => left[r.id].lowAt !== "" && left[r.id].inStock <= left[r.id].lowAt).map(r => left[r.id].name),
     };
   });
+}
+
+// Dishes on the menu without a price: waiters can't order them until the admin (or the general manager) writes one
+function noPriceDishes_() {
+  return readMenu_(false).items.filter(it => it.price === "").map(it => it.nameEn || it.nameAm);
 }
 
 /* ---------- Table orders sheet ---------- */
@@ -1347,6 +1352,8 @@ function requestStock_(data, who) {
   const lines = (Array.isArray(data.lines) ? data.lines : []).slice(0, 60).map(l => {
     const s = stock.filter(x => x.id === String(l.id))[0];
     const q = qty3_(l.qty);
+    // something not on the stock list: written by hand; the store hands it over, no stock count moves
+    if (!s && !l.id && l.name && q > 0) return { id: "", name: String(l.name).trim().replace(/^[=+\-@]+/, "").slice(0, 60), unit: String(l.unit || "").trim().replace(/^[=+\-@]+/, "").slice(0, 15), asked: q, given: "", got: "", extra: true };
     if (!s || !(q > 0)) return null;
     if (s.store !== dept) throw new Error("WRONG_DEPT:" + s.name);
     if (seen[s.id]) { seen[s.id].asked = qty3_(seen[s.id].asked + q); return null; }
@@ -1383,15 +1390,16 @@ function supplyRequest_(data, who) {
     const r = reqObj_(t, i);
     if (r.status !== "Requested") throw new Error("REQ_STATE");
     const given = {};
-    (Array.isArray(data.lines) ? data.lines : []).forEach(l => { given[String(l.id)] = Math.max(0, qty3_(l.qty)); });
+    (Array.isArray(data.lines) ? data.lines : []).forEach(l => { given[String(l.id || "x:" + l.name)] = Math.max(0, qty3_(l.qty)); });
     const stock = listStock_();
     r.lines.forEach(l => {
-      l.given = given[l.id] !== undefined ? given[l.id] : l.asked;
+      const k = l.id || "x:" + l.name;
+      l.given = given[k] !== undefined ? given[k] : l.asked;
       const s = stock.filter(x => x.id === l.id)[0];
       if (s && l.given > s.warehouse + 1e-9) throw new Error("NOT_ENOUGH:" + s.name + " (" + s.warehouse + ")");
     });
     if (!r.lines.some(l => l.given > 0)) throw new Error("EMPTY");
-    moveStock_(r.lines.map(l => ({ id: l.id, qty: l.given })), -1, "To " + r.dept, r.id, who.name, false, "warehouse");
+    moveStock_(r.lines.filter(l => l.id).map(l => ({ id: l.id, qty: l.given })), -1, "To " + r.dept, r.id, who.name, false, "warehouse");
     setCells_(t, i, { Status: "Supplied", Lines: JSON.stringify(r.lines), "Supplied by": who.name, "Supplied at": new Date() });
     const short = r.lines.filter(l => l.given < l.asked).map(l => l.name + " " + l.given + "/" + l.asked);
     appendHistory_(t, i, stamp_(who.name, "Supplied" + (short.length ? " (less than asked: " + short.join(", ") + ")" : "")));
@@ -1411,9 +1419,9 @@ function receiveRequest_(data, who) {
     if (reqDept_({ dept: r.dept }, who) !== r.dept) throw new Error("NOT_ALLOWED");
     if (r.status !== "Supplied") throw new Error("REQ_STATE");
     const got = {};
-    (Array.isArray(data.lines) ? data.lines : []).forEach(l => { got[String(l.id)] = Math.max(0, qty3_(l.qty)); });
-    r.lines.forEach(l => { l.got = got[l.id] !== undefined ? got[l.id] : l.given; });
-    moveStock_(r.lines.map(l => ({ id: l.id, qty: l.got })), +1, "From store", r.id, who.name, false, "shelf");
+    (Array.isArray(data.lines) ? data.lines : []).forEach(l => { got[String(l.id || "x:" + l.name)] = Math.max(0, qty3_(l.qty)); });
+    r.lines.forEach(l => { const k = l.id || "x:" + l.name; l.got = got[k] !== undefined ? got[k] : l.given; });
+    moveStock_(r.lines.filter(l => l.id).map(l => ({ id: l.id, qty: l.got })), +1, "From store", r.id, who.name, false, "shelf");
     const diff = r.lines.filter(l => Math.abs(l.got - l.given) > 1e-9).map(l => l.name + ": given " + l.given + ", arrived " + l.got);
     setCells_(t, i, { Status: "Received", Lines: JSON.stringify(r.lines), "Received by": who.name, "Received at": new Date(), Difference: diff.join("; ") });
     appendHistory_(t, i, stamp_(who.name, "Received" + (diff.length ? " (difference: " + diff.join("; ") + ")" : "")));
@@ -1548,7 +1556,20 @@ function reportBreak_(data, who) {
   try {
     const v = { ID: "K" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase(), Time: new Date(), By: who.name, Role: who.role,
       Qty: qty, Reason: reason, Note: note };
-    if (data.id) {
+    if (String(data.id || "").indexOf("m:") === 0) {
+      // a dish or a drink of the menu: what one serving takes from the stock comes off the shelf
+      const dish = readMenu_(false).items.find(it => "m:" + it.id === String(data.id));
+      if (!dish) throw new Error("BREAK_ITEM");
+      const st = ROLE_STATION[who.role];
+      if (st && who.role !== "waiter" && dish.station !== st) throw new Error("WRONG_DEPT");
+      const stock = {};
+      listStock_().forEach(x => { stock[x.id] = x; });
+      const lines = (dish.recipe || []).filter(r => stock[r.id]).map(r => ({ id: r.id, qty: Math.round(r.qty * qty * 1000) / 1000 }));
+      const priced = lines.filter(l => stock[l.id].buyPrice !== "");
+      Object.assign(v, { Store: dish.station || "", "Item ID": "m:" + dish.id, Item: text_(dish.nameEn || dish.nameAm), Unit: dish.byKg ? "kg" : "",
+        Value: priced.length ? round2_(priced.reduce((a, l) => a + stock[l.id].buyPrice * l.qty, 0)) : "" });
+      moveStock_(lines, -1, "Broken", v.ID, who.name);
+    } else if (data.id) {
       const it = listStock_().find(x => x.id === String(data.id) && x.active);
       if (!it) throw new Error("BREAK_ITEM");
       const dept = ROLE_DEPT[who.role];
@@ -1571,9 +1592,10 @@ function listBreaks_(daysWanted, who) {
   const days = Math.min(400, Math.max(1, Number(daysWanted) || 7));
   const all = BREAK_SEES_ALL.indexOf(who.role) >= 0;
   const dept = ROLE_DEPT[who.role];
-  // What can be reported: the stock items of their own department (waiters: both)
-  const items = all && who.role !== "admin" ? [] : listStock_().filter(x => x.active && (!dept || x.store === dept))
-    .map(x => ({ id: x.id, name: x.name, unit: x.unit, store: x.store }));
+  // What can be reported: the dishes and drinks the general manager put on the menu (their own station's; waiters: all)
+  const st = who.role === "waiter" ? "" : ROLE_STATION[who.role] || "";
+  const items = all && who.role !== "admin" ? [] : readMenu_(false).items.filter(it => it.id && (!st || it.station === st))
+    .map(it => ({ id: "m:" + it.id, name: it.nameEn || it.nameAm, am: it.nameAm, unit: it.byKg ? "kg" : "", store: it.station || "kitchen", stock: (it.recipe || []).length > 0 }));
   const out = [];
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BREAK_SHEET);
   if (sh && sh.getLastRow() >= 2) {
@@ -1666,6 +1688,10 @@ function saveDish_(data, who) {
  * one chart per page and what needs attention. Pages: today, money (not for the manager), restaurant, rooms,
  * stock, team, guests. One call gives all pages for the period (1, 7 or 30 days).
  * ==================================================================== */
+function noPriceWarn_() {
+  const n = noPriceDishes_().length;
+  return n ? [{ level: "warn", dept: "waiters", t: "{n} dishes have no price yet, so waiters can't order them. Write the prices on Dishes.", v: { n: n } }] : [];
+}
 function report_(daysWanted, who) {
   const days = [1, 7, 30].indexOf(Number(daysWanted)) >= 0 ? Number(daysWanted) : 7;
   const money = who.role !== "manager";
@@ -1702,7 +1728,7 @@ function report_(daysWanted, who) {
         tile("Rooms taken tonight", tonight.occupied, { of: tonight.inService }),
         tile("Staff away today", away.length),
       ],
-      attention: warn.slice(0, 6),
+      attention: noPriceWarn_().concat(warn).slice(0, 6),
     };
   }
 
@@ -1738,7 +1764,7 @@ function report_(daysWanted, who) {
       ],
       chart: money ? { title: "Restaurant sales per day", unit: "ETB", points: keys.map((d, i) => ({ day: d, v: round2_(fNow.perDay[i].main + fNow.perDay[i].butcher) })) } : null,
       list: { title: "Most ordered", rows: fNow.topItems.slice(0, 5).map(p => ({ label: p[0], v: p[1] })) },
-      attention: [].concat(todoOf("waiters"), todoOf("kitchen"), todoOf("bar"), todoOf("butcher"), todoOf("cashiers")).slice(0, 6),
+      attention: [].concat(noPriceWarn_(), todoOf("waiters"), todoOf("kitchen"), todoOf("bar"), todoOf("butcher"), todoOf("cashiers")).slice(0, 6),
     };
   }
 

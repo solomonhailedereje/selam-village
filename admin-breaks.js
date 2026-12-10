@@ -10,7 +10,7 @@
   const fmt = n => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
   const REPORTERS = ["waiter", "barista", "kitchen", "butcher", "admin"];
   const SEES_ALL = ["manager", "admin"]; // the owner sees breakages in Reports → Stock
-  const STORE_NAMES = { bar: "Bar", kitchen: "Kitchen" };
+  const STORE_NAMES = { bar: "Drinks (bar)", kitchen: "Dishes (kitchen)", butcher: "Butcher" };
   const ROLE_LABEL = r => (A().roleName ? A().roleName(r) : r);
   let data = null, days = 7, view = "", timer = null, seen = null;
   const reports = () => REPORTERS.includes(role());
@@ -44,9 +44,10 @@
   function fillForm() {
     const sel = form.elements.what, keep = sel.value;
     const groups = {};
+    const nm = it => (A().lang() === "am" && it.am ? it.am : it.name);
     data.items.forEach(it => (groups[it.store] = groups[it.store] || []).push(it));
     sel.innerHTML = `<option value="">${esc(L("Choose…"))}</option>` + Object.keys(groups).map(st => `<optgroup label="${esc(L(STORE_NAMES[st] || st))}">` +
-      groups[st].sort((a, b) => a.name.localeCompare(b.name)).map(it => `<option value="${esc(it.id)}" translate="no">${esc(it.name)}${it.unit ? ` (${esc(it.unit)})` : ""}</option>`).join("") + `</optgroup>`).join("") +
+      groups[st].sort((a, b) => nm(a).localeCompare(nm(b))).map(it => `<option value="${esc(it.id)}" translate="no">${esc(nm(it))}${it.unit ? ` (${esc(it.unit)})` : ""}</option>`).join("") + `</optgroup>`).join("") +
       `<option value="other">${esc(L("Something else (glass, plate, cup…)"))}</option>`;
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
     form.elements.reason.innerHTML = data.reasons.map(r => `<option value="${esc(r)}">${esc(L(r))}</option>`).join("");
@@ -57,7 +58,7 @@
     $("#breakOther").hidden = v !== "other";
     form.elements.other.required = v === "other";
     $("#breakUnit").textContent = it && it.unit ? it.unit : "";
-    $("#breakStockNote").textContent = L(v === "other" ? "Not in the stock: it is only written down." : it ? "It is taken off the stock now." : "");
+    $("#breakStockNote").textContent = L(v === "other" ? "Not in the stock: it is only written down." : it ? (it.stock === false ? "No stock items are linked to it: it is only written down." : "What it is made of is taken off the stock now.") : "");
   }
   form.elements.what.addEventListener("change", itemChanged);
   form.addEventListener("submit", async e => {

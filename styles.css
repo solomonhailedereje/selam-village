@@ -632,3 +632,4 @@ body.has-cart { padding-bottom: 76px; }
 .pkg-day-incl { font-weight: 600; }
 
 .eth-hidden { display: none !important; }
+.field-note { display: block; margin-top: 4px; font-size: .8rem; opacity: .75; font-weight: 400; }

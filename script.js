@@ -339,6 +339,17 @@
     };
     ["stay", "checkin", "checkout", "rooms"].forEach(n => el[n].addEventListener("change", refresh));
     el.rooms.addEventListener("input", render);
+    // At most 2 guests in a room: more guests add a room; fewer rooms lower the guests
+    const MAX_PER_ROOM = 2;
+    el.guests.addEventListener("change", () => {
+      const g = Math.min(20, Math.max(1, Math.round(+el.guests.value || 1))), r = Math.max(1, +el.rooms.value || 1);
+      el.guests.value = g;
+      if (g > MAX_PER_ROOM * r) { el.rooms.value = Math.min(10, Math.ceil(g / MAX_PER_ROOM)); refresh(); }
+    });
+    el.rooms.addEventListener("change", () => {
+      const r = Math.max(1, +el.rooms.value || 1);
+      if (+el.guests.value > MAX_PER_ROOM * r) el.guests.value = MAX_PER_ROOM * r;
+    });
     roomForm.querySelectorAll('input[name="payment"]').forEach(r => r.addEventListener("change", render));
     document.querySelectorAll(".lang-toggle button").forEach(b => b.addEventListener("click", render));
     refresh();
@@ -392,6 +403,10 @@
       if (form === roomForm && roomQuote && roomQuote.valid) {
         const ty = roomQuote.types[0];
         if (!ty || ty.free < Math.max(1, +form.elements.rooms.value || 1)) return say("err.norooms", true);
+      }
+      if (form === roomForm && +form.elements.guests.value > 2 * Math.max(1, +form.elements.rooms.value || 1)) {
+        form.elements.guests.classList.add("invalid");
+        return say("err.guests", true);
       }
       // "Tick at least one" groups (meat supply: ox / goat / lamb)
       for (const group of form.querySelectorAll("[data-need-one]")) {
@@ -482,7 +497,7 @@
         if (form.elements.stay) form.elements.stay.dispatchEvent(new Event("change"));
       } catch (err) {
         const code = String(err && err.message);
-        say(/^DOC_/.test(code) ? (code === "DOC_TOO_LARGE" ? "doc.big" : "doc.err") : code === "NO_ROOMS" ? "err.norooms" : code === "PAST_DATE" ? "err.past" : "form.fail", true);
+        say(/^DOC_/.test(code) ? (code === "DOC_TOO_LARGE" ? "doc.big" : "doc.err") : code === "NO_ROOMS" ? "err.norooms" : code === "PAST_DATE" ? "err.past" : code === "TOO_MANY_GUESTS" ? "err.guests" : "form.fail", true);
       } finally {
         button.disabled = false;
       }

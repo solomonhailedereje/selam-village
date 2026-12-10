@@ -41,6 +41,12 @@
         ${tile(p.profit >= 0 ? "Profit" : "Loss", Math.abs(p.profit), p.profit >= 0 ? "is-profit" : "is-loss", p.income.total > 0 ? `${Math.round((p.profit / p.income.total) * 100)}% ${L("of the income")}` : "")}
         ${tile(p.current ? "Salaries to pay this month" : "Salaries for the month", p.expenses.salaries, "", `${p.payroll.length} ${L(p.payroll.length === 1 ? "person" : "people")}`)}
       </div>
+      ${window.SelamCharts ? `<div class="card"><div class="fin-grid">
+        ${window.SelamCharts.donut({ title: L("Where the money came from"), unit: "ETB", center: L("income"), otherName: L("Other"), empty: L("Nothing recorded this month."), parts: [["Restaurant & bar", p.income.restaurant], ["Rooms", p.income.rooms], ["Online food orders", p.income.food], ["Bulk meat sales", p.income.bulk || 0]].map(([k, v]) => [L(k), v]) })}
+        ${window.SelamCharts.donut({ title: L("Where the money went"), unit: "ETB", center: L("expenses"), otherName: L("Other"), empty: L("Nothing recorded this month."), parts: spent.map(([k, v]) => [L(k), v]) })}</div>
+        <div class="fin-grid">${window.SelamCharts.columns({ title: L("Income and expenses, last 6 months"), unit: "ETB", labels: p.history.map(h => monthName(h.month).split(" ")[0].slice(0, 3)),
+          series: [{ name: L("Income"), values: p.history.map(h => h.income), color: window.SelamCharts.colors.income }, { name: L("Expenses"), values: p.history.map(h => h.expenses), color: window.SelamCharts.colors.costs }] })}
+        ${window.SelamCharts.posneg({ title: L("Profit per month"), unit: "ETB", labels: p.history.map(h => monthName(h.month).split(" ")[0].slice(0, 3)), values: p.history.map(h => h.profit), posName: L("Profit"), negName: L("Loss") })}</div></div>` : ""}
       <div class="rep-cols">
         ${list("Where the money came from", [["Restaurant & bar", p.income.restaurant], ["Rooms", p.income.rooms], ["Online food orders", p.income.food], ["Bulk meat sales", p.income.bulk || 0]])}
         ${spent.length ? list("Where the money went", spent) : `<div class="card rep-list"><h3>${L("Where the money went")}</h3><p class="none">${L("Nothing yet.")}</p></div>`}

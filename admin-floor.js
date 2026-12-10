@@ -392,13 +392,13 @@
     $(".pos-basket").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   addEventListener("admin:view", stickyBar);
-  let fmenu = null, menuAt = 0, cart = [], posCat = "", posMine = true;
+  let fmenu = null, menuAt = 0, cart = [], posCat = "", posMine = true, noPrice = [];
 
   async function loadFloorMenu(force) {
     if (fmenu && !force && Date.now() - menuAt < 30000) { renderPos(); return; }
     try {
       const d = await A().api("floorMenu");
-      fmenu = d.menu; offerers = d.offerers || [];
+      fmenu = d.menu; offerers = d.offerers || []; noPrice = d.noPrice || [];
       menuAt = Date.now();
       renderPos();
     } catch (err) { $("#posItems").innerHTML = `<p class="none error">${esc(err.message)}</p>`; }
@@ -406,6 +406,12 @@
 
   function renderPos() {
     if (!fmenu) return;
+    // dishes left out because nobody wrote their price yet: said plainly, so the list never looks broken
+    const np = $("#posNoPrice");
+    if (np) {
+      np.hidden = !noPrice.length;
+      np.innerHTML = noPrice.length ? `⚠ ${esc(L("Not on this list yet (no price):"))} <span translate="no">${esc(noPrice.slice(0, 8).join(", "))}${noPrice.length > 8 ? ` +${noPrice.length - 8}` : ""}</span>. ${esc(L("The admin or the general manager writes the price on Dishes."))}` : "";
+    }
     const cats = Object.keys(CATS).filter(c => fmenu.some(i => i.cat === c));
     if (!cats.includes(posCat)) posCat = cats[0] || "";
     const q = $("#posSearch").value.trim().toLowerCase();

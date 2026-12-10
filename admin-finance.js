@@ -18,6 +18,16 @@
   const shiftMonth = (m, n) => { const d = new Date(m + "-15T12:00:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 7); };
   const monthName = m => { if (A().lang() === "am" && window.EthCal) return EthCal.month(m); try { return new Date(m + "-15T12:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }); } catch (_) { return m; } };
   let fin = null, month = new Date().toISOString().slice(0, 7), view = "", loading = false;
+  const SC = () => window.SelamCharts;
+  const mShort = m => { if (A().lang() === "am" && window.EthCal) { try { return EthCal.month(m).split(" ")[0]; } catch (_) {} } try { return new Date(m + "-15T12:00:00").toLocaleDateString("en-GB", { month: "short" }); } catch (_) { return m.slice(5); } };
+  const unitW = () => (A().lang() === "am" ? "ብር" : "ETB");
+  // Charts for the month: income and costs per month, profit per month, where the money comes from and goes
+  const trendCharts = f => `<div class="fin-grid">${SC().columns({ title: L("Income and costs, last 12 months"), unit: unitW(), labels: f.history.map(h => mShort(h.month)),
+      series: [{ name: L("Income"), values: f.history.map(h => h.income), color: SC().colors.income }, { name: L("Costs"), values: f.history.map(h => h.costs), color: SC().colors.costs }] })}
+    ${SC().posneg({ title: L("Profit per month"), unit: unitW(), labels: f.history.map(h => mShort(h.month)), values: f.history.map(h => h.profit), posName: L("Profit"), negName: L("Loss") })}</div>`;
+  const incomeParts = f => [[L("Restaurant & bar"), f.income.restaurant], [L("Rooms"), f.income.rooms], [L("Website food orders"), f.income.food], [L("Meat supply (bulk)"), f.income.bulk]];
+  const incomeDonut = f => SC().donut({ title: L("Where the money comes from"), unit: unitW(), parts: incomeParts(f), center: L("income"), otherName: L("Other"), empty: L("Nothing recorded this month.") });
+  const costDonut = f => SC().donut({ title: L("Where the money goes"), unit: unitW(), parts: f.expenses.lines.map(l => [L(l.what), l.amount]), center: L("costs"), otherName: L("Other"), empty: L("Nothing recorded this month.") });
 
   async function load() {
     if (loading) return;
@@ -87,24 +97,27 @@
         ${tile("Customers owe us", etb(f.receivableTotal), `${f.receivables.length} ${esc(L("bills"))}`)}
         ${tile("We have to pay", etb(f.payableTotal), `${f.payables.filter(p => p.late).length} ${esc(L("late"))}`, f.payables.some(p => p.late) ? "is-bad" : "")}
       </div>
+      <section class="card">${trendCharts(f)}</section>
       <div class="fin-grid">
-        <section class="card"><h3>${esc(L("Where the money comes from"))}</h3>
-          <table class="money-table"><tbody>
+        <section class="card">${incomeDonut(f)}
+          <details class="sc-numbers"><summary>${esc(L("Show the numbers"))}</summary><table class="money-table"><tbody>
             ${[["Restaurant & bar", f.income.restaurant], ["Rooms", f.income.rooms], ["Website food orders", f.income.food], ["Meat supply (bulk)", f.income.bulk]]
               .map(([k, v]) => `<tr><td>${esc(L(k))}</td><td class="num">${etb(v)}</td><td class="num sub">${f.income.total ? Math.round(v / f.income.total * 100) : 0}%</td></tr>`).join("")}
-          </tbody><tfoot><tr><td>${esc(L("Total"))}</td><td class="num">${etb(f.income.total)}</td><td></td></tr></tfoot></table></section>
-        <section class="card"><h3>${esc(L("Health check"))}</h3><ul class="ratios">
-          ${ratio("Food & drink cost", r.foodCost, 25, 38, "of income · a restaurant aims for 28–35%")}
-          ${ratio("Staff cost", r.labour, 20, 35, "salaries + pension · aim 25–35%")}
-          ${ratio("Rent", r.rent, 0, 10, "aim under 10%")}
-          <li class="ratio ${r.margin != null && r.margin < 5 ? "rt-warn" : "rt-ok"}"><span>${esc(L("Net margin"))}</span><b>${pct(r.margin)}</b><small>${esc(L("profit out of each 100 birr of income · aim 10% or more"))}</small></li>
-        </ul></section>
+          </tbody><tfoot><tr><td>${esc(L("Total"))}</td><td class="num">${etb(f.income.total)}</td><td></td></tr></tfoot></table></details></section>
+        <section class="card">${costDonut(f)}</section>
       </div>
-      <section class="card"><h3>${esc(L("The last 12 months"))}</h3>
+      <section class="card"><h3>${esc(L("Health check"))}</h3><p class="sub small">${esc(L("The shaded part is the healthy range. ✓ inside it, ⚠ outside it."))}</p>
+        <div class="sc-targets">
+          ${SC().target({ label: L("Food & drink cost"), value: r.foodCost, lo: 28, hi: 35, max: 60, hint: L("of income · a restaurant aims for 28–35%") })}
+          ${SC().target({ label: L("Staff cost"), value: r.labour, lo: 25, hi: 35, max: 60, hint: L("salaries + pension · aim 25–35%") })}
+          ${SC().target({ label: L("Rent"), value: r.rent, lo: 0, hi: 10, max: 30, hint: L("aim under 10%") })}
+          ${SC().target({ label: L("Net margin"), value: r.margin, lo: 10, hi: 40, max: 40, good: "above", hint: L("profit out of each 100 birr of income · aim 10% or more") })}
+        </div></section>
+      <details class="card sc-numbers"><summary>${esc(L("The last 12 months"))}: ${esc(L("Show the numbers"))}</summary>
         <div class="table-wrap fin-wrap"><table class="money-table fin-hist"><thead><tr><th>${esc(L("Month"))}</th><th class="num">${esc(L("Income"))}</th><th class="num">${esc(L("Costs"))}</th><th class="num">${esc(L("Profit"))}</th><th></th></tr></thead><tbody>
           ${f.history.map(h => `<tr${h.month === f.month ? ' class="is-now"' : ""}><td>${esc(monthName(h.month))}</td><td class="num">${fmt(h.income)}</td><td class="num">${fmt(h.costs)}</td><td class="num">${signed(h.profit)}</td>
             <td class="fin-bars"><span class="bar-in" style="width:${Math.round(h.income / max * 100)}%"></span><span class="bar-out" style="width:${Math.round(h.costs / max * 100)}%"></span></td></tr>`).join("")}
-        </tbody></table></div><p class="sub small"><span class="key-in"></span> ${esc(L("Income"))} &nbsp; <span class="key-out"></span> ${esc(L("Costs"))}</p></section>
+        </tbody></table></div></details>
       <section class="card"><h3>${esc(L("Return on investment"))}</h3>
         ${f.roi ? `<div class="tiles">
           ${tile("Invested", etb(f.roi.investment), f.roi.investedOn ? esc(f.roi.investedOn) : "")}
@@ -127,6 +140,7 @@
           <tr><td>${esc(L("Pension: 7% employees + 11% company"))}</td><td class="num">${etb(p.pension)}</td><td>${esc(L("by"))} <b>${esc(p.due)}</b></td></tr>
           ${w.agent ? `<tr><td>${esc(L("Withholding tax 3%"))}</td><td class="num">${etb(w.total)}</td><td>${esc(L("with the monthly declaration"))}</td></tr>` : ""}
         </tbody><tfoot><tr><td>${esc(L("Total"))}</td><td class="num">${etb(f.toGovernment)}</td><td></td></tr></tfoot></table>
+        ${SC().ranked({ unit: unitW(), rows: [[L("VAT"), v.toPay], [L("Employment income tax"), p.tax], [L("Pension"), p.pension], [L("Withholding tax 3%"), w.agent ? w.total : 0]].map(([label, value], i) => ({ label, value, color: SC().colors.series[i] })) })}
         <p class="sub small">${esc(L("Profit tax is yearly: see the estimate below, and keep money aside every month."))}</p></section>
 
       <section class="card"><h3>${esc(L("VAT"))} ${f.rules.vat}%</h3>
@@ -200,6 +214,8 @@
       </div>
       <p class="sub">${esc(L("Cost of one serving: from its recipe at the latest stock prices; meat dishes by the kilo from what the animals cost per kg (last 90 days); otherwise write it by hand. Income is without VAT; offered dishes count as cost without income."))}
         ${f.meatCost.perKg.ox || f.meatCost.perKg.goat || f.meatCost.perKg.sheep ? `<br>${esc(L("Meat per kg"))}: ${["ox", "goat", "sheep"].filter(a => f.meatCost.perKg[a]).map(a => `${esc(L(a))} ${etb(f.meatCost.perKg[a])}`).join(" · ")}` : ""}</p>
+      ${known.length ? `<section class="card">${SC().ranked({ title: L("Profit per dish this month (red = losing money)"), unit: unitW(), limit: 12,
+        rows: known.slice().sort((a, b) => b.profit - a.profit).map(d => ({ label: name(d), value: d.profit, note: d.margin == null ? "" : `${L("margin")} ${d.margin}%` })) })}</section>` : ""}
       <section class="card"><h3>${esc(L("Restaurant & bar"))}</h3>${dishes.length ? table(dishes) : `<p class="none">${esc(L("Nothing sold this month."))}</p>`}
         ${dishes.some(d => !d.how) ? editLink("Write the missing costs (?)") : ""}</section>
       ${bulk.length ? `<section class="card"><h3>${esc(L("Meat supply (bulk)"))}</h3>${table(bulk)}</section>` : ""}`;
@@ -218,6 +234,8 @@
         ${tile("Not counted this month", String(s.sum.notCounted), esc(L("items sold but never counted")), s.sum.notCounted ? "is-bad" : "")}
       </div>
       <p class="sub">${esc(L("For each item: what came into the store, what the store sent to the bar or kitchen, what arrived there, what was sold, broken, and what the counts found. Missing = counted less than the system expects, or sent by the store but not received."))}</p>
+      ${s.items.some(x => x.missingValue > 0) ? `<section class="card">${SC().ranked({ title: L("Missing stock by item (at the buying price)"), unit: unitW(), color: SC().colors.neg,
+        rows: s.items.filter(x => x.missingValue > 0).sort((a, b) => b.missingValue - a.missingValue).map(x => ({ label: x.name, value: x.missingValue, note: `${fmt2(x.missing)} ${x.unit}`, color: SC().colors.neg })) })}</section>` : ""}
       <label class="check small"><input type="checkbox" id="finOnlyProb"${onlyProblems ? " checked" : ""}> ${esc(L("Only items with a problem"))}</label>
       <div class="card">${list.length ? `<div class="table-wrap fin-wrap"><table class="money-table stock-check"><thead><tr><th>${esc(L("Item"))}</th><th>${esc(L("Where"))}</th>
         <th class="num">${esc(L("Into the store"))}</th><th class="num">${esc(L("Sent out"))}</th><th class="num">${esc(L("Arrived"))}</th><th class="num">${esc(L("Sold"))}</th><th class="num">${esc(L("Broken"))}</th>
@@ -235,6 +253,7 @@
     const f = fin, e = f.expenses, inc = f.income.total;
     $("#finCosts").innerHTML = `
       ${e.missingBills.length ? `<p class="card warn-box">⚠ ${esc(L("Not written yet this month, but paid in the last months:"))} <b>${e.missingBills.map(c => esc(L(c))).join(", ")}</b>. ${esc(L("Add them under Expenses so the profit is right."))}</p>` : ""}
+      <section class="card">${costDonut(f)}</section>
       <section class="card"><h3>${esc(L("Every cost of the month"))}</h3>
         <table class="money-table"><thead><tr><th>${esc(L("What"))}</th><th class="num">ETB</th><th class="num">${esc(L("of income"))}</th></tr></thead><tbody>
           ${e.lines.map(l => `<tr><td>${esc(L(l.what))}</td><td class="num">${fmt(l.amount)}</td><td class="num sub">${inc ? Math.round(l.amount / inc * 1000) / 10 + "%" : ""}</td></tr>`).join("")}
@@ -250,13 +269,20 @@
   }
 
   /* ---------------- What is owed, both ways ---------------- */
+  const addDaysIso = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   let justSaved = false;
   function renderBills() {
     const f = fin;
     // what is being typed in the bill form survives a refresh of the page
     const old = $("#finBillForm"), draft = old ? ["to", "what", "amount", "due"].reduce((o, k) => (o[k] = old.elements[k].value, o), {}) : null;
     const cats = ["Electricity", "Water", "Rent", "Internet & phone", "Gas & fuel", "Repairs", "Equipment", "Cleaning & supplies", "Transport", "Marketing", "Insurance", "Bank charges", "Licenses & fees", "Taxes & fees", "Loan repayment", "Other"];
+    const soon = addDaysIso(f.today, 7), sum = l => l.reduce((n, x) => n + (+x.amount || 0), 0);
     $("#finBills").innerHTML = `
+      <section class="card">${SC().ranked({ title: L("Money in and out: what is open"), unit: unitW(), rows: [
+        { label: `📤 ${L("We have to pay")}: ${L("late")}`, value: sum(f.payables.filter(p => p.late)), color: SC().colors.neg },
+        { label: `📤 ${L("We have to pay")}: ${L("in the next 7 days")}`, value: sum(f.payables.filter(p => !p.late && p.due <= soon)), color: SC().colors.costs },
+        { label: `📤 ${L("We have to pay")}: ${L("later")}`, value: sum(f.payables.filter(p => !p.late && p.due > soon)), color: SC().colors.series[3] },
+        { label: `📥 ${L("Customers owe us")}`, value: f.receivableTotal, color: SC().colors.income }] })}</section>
       <section class="card"><h3>📥 ${esc(L("Customers owe us"))} · ${etb(f.receivableTotal)}</h3>
         ${f.receivables.length ? `<div class="table-wrap fin-wrap"><table class="money-table"><thead><tr><th>${esc(L("What"))}</th><th>${esc(L("Who"))}</th><th>${esc(L("Since"))}</th><th>${esc(L("Due"))}</th><th class="num">ETB</th></tr></thead><tbody>
           ${f.receivables.map(r => `<tr class="${r.late ? "is-loss" : ""}"><td>${esc(L(r.kind))} <small class="sub">${esc(r.ref)}</small></td><td translate="no">${esc(r.who)}${r.phone ? ` · <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ""}</td><td>${esc(r.since)}</td><td>${esc(r.due || "–")}${late(r.late)}</td><td class="num">${fmt(r.amount)}</td></tr>`).join("")}
@@ -340,8 +366,9 @@
       <h2>${esc(L("Monthly finance report"))} · ${esc(monthName(f.month))}</h2>
       <h3>1. ${esc(L("Summary"))}</h3><table>${row("Income (without VAT)", f.income.total)}${row("Costs", f.costs)}${row("Net profit", f.profit, 1)}${row("Net margin", pct(f.ratios.margin))}
         ${row("Change in income vs last month", pct(f.ratios.incomeChange))}${f.roi ? row("Return on investment per year", pct(f.roi.percent)) : ""}</table>
-      <h3>2. ${esc(L("Income"))}</h3><table>${row("Restaurant & bar", f.income.restaurant)}${row("Rooms", f.income.rooms)}${row("Website food orders", f.income.food)}${row("Meat supply (bulk)", f.income.bulk)}${row("Total", f.income.total, 1)}</table>
-      <h3>3. ${esc(L("Costs"))}</h3><table>${f.expenses.lines.map(l => row(l.what, l.amount)).join("")}${row("Total", f.expenses.total, 1)}</table>
+      ${trendCharts(f)}
+      <h3>2. ${esc(L("Income"))}</h3>${incomeDonut(f)}<table>${row("Restaurant & bar", f.income.restaurant)}${row("Rooms", f.income.rooms)}${row("Website food orders", f.income.food)}${row("Meat supply (bulk)", f.income.bulk)}${row("Total", f.income.total, 1)}</table>
+      <h3>3. ${esc(L("Costs"))}</h3>${costDonut(f)}<table>${f.expenses.lines.map(l => row(l.what, l.amount)).join("")}${row("Total", f.expenses.total, 1)}</table>
       <h3>4. ${esc(L("Taxes and the government"))}</h3><table>${row("VAT collected (output)", v.output)}${row("VAT paid on purchases (input)", v.input)}${row("VAT to pay", v.toPay, 1)}
         ${row("Employment income tax", p.tax)}${row("Pension 7% + 11%", p.pension)}${f.withholding.agent ? row("Withholding tax 3%", f.withholding.total) : ""}${row("Total to the government", f.toGovernment, 1)}
         ${row("Estimated profit tax, fiscal year so far", f.profitTax.estimate)}</table>
@@ -371,6 +398,9 @@
       h2{font-size:18px;margin:6px 0 10px}h3{font-size:14px;margin:16px 0 6px;color:#8b0000;border-bottom:1px solid #ddd;padding-bottom:3px}
       table{width:100%;border-collapse:collapse}td{padding:3px 4px;border-bottom:1px solid #eee}.n{text-align:right;white-space:nowrap}tr.b td{font-weight:bold;border-top:1px solid #999}tr.h td{font-weight:bold;background:#f5f0ea}
       .note{font-size:11px;color:#555}.rf{margin-top:18px;border-top:1px solid #ccc;padding-top:6px;font-size:11px;text-align:center}
+      .fin-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.sc{margin:6px 0 10px;break-inside:avoid}.sc figcaption{font-weight:600;font-size:12px;margin-bottom:4px}.sc svg{width:100%;height:auto;display:block}
+      .sc-legend{display:flex;gap:12px;font-size:11px;color:#555}.sc-legend i,.sc-keys i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+      .sc-donut-row{display:flex;gap:14px;align-items:center}.sc-donut-row svg{width:150px;flex:none}.sc-keys{list-style:none;margin:0;padding:0;font-size:11.5px;flex:1}.sc-keys li{display:grid;grid-template-columns:14px 1fr auto 40px;gap:4px;padding:2px 0}.sc-keys small{text-align:right;color:#666}
       @page{size:A4;margin:14mm}h3{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}`;
     w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(L("Monthly finance report"))} ${esc(fin.month)}</title><style>${css}</style>
       ${(p => (A().lang() === "am" && window.EthCal ? EthCal.html(p) : p))(R.head(fin.company, "", [[L("Prepared by"), (A().session() || {}).name], [L("Date"), new Date().toLocaleString("en-GB")]]) + reportHtml() + R.foot(fin.company))}
